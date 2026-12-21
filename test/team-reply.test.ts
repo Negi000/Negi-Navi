@@ -55,3 +55,14 @@ test('the current value is derived from surviving personal evidence and can be w
   n.command(project, { op: 'removeEntry', id: entry.turn, version: entry.version });
   assert.equal(teamReply(n, project, question), before);
 });
+
+test('local celebrations distinguish topics without copying a private detail or pressing for a reply', () => {
+  const replies = ['歩数表示が完成した！', '通知が動いた！', '不具合が直った！', '画面が完成した！'].map(
+    (body) => composeReply('試作123の' + body, defaults),
+  );
+  assert.equal(new Set(replies).size, 4);
+  for (const s of replies) {
+    assert.ok(s);
+    assert.doesNotMatch(s, /試作123|[？?]/);
+  }
+});

@@ -188,6 +188,7 @@ function autonomous(t: TestContext, limit = 2) {
   const epoch = 'e1';
   let hook = async (_r: any) => {};
   let text = '@navi 通知について';
+  let earlier: string[] = [];
   let seq = 1;
   let at = 0;
   let blocked = false;
@@ -212,7 +213,10 @@ function autonomous(t: TestContext, limit = 2) {
       expiresAt: 9999999999999,
       events: [],
       through: 0,
-      messages: [{ actor: 'peer', at, seq, text }],
+      messages: [
+        ...earlier.map((body, i) => ({ actor: 'peer', at, seq: 100 + i, text: body })),
+        { actor: 'peer', at, seq, text },
+      ],
       ticket: 'demo',
       deadline: Date.now() + 60000,
       runMicros: 0,
@@ -240,6 +244,9 @@ function autonomous(t: TestContext, limit = 2) {
     consent,
     calls,
     finishes: () => calls.filter((x) => x.op === 'finishActivity'),
+    prepend: (s: string[]) => {
+      earlier = s;
+    },
     post: (s: string) => {
       text = s;
       seq++;
@@ -383,4 +390,18 @@ test('an old interest no longer invites spontaneous replies, but a direct questi
   post('@navi 歩数の表示をどうしよう？');
   await tick();
   assert.equal(finishes().length, 1);
+});
+
+test('a direct invitation wins the last slot over open questions, unless it is ineligible', async (t) => {
+  for (const decline of [false, true]) {
+    const { n, advance, start, post, prepend, tick, finishes } = autonomous(t, 1);
+    await n.chat(project, '歩数表示が動かない');
+    advance(62);
+    await start();
+    prepend(['歩数について案を募集']);
+    post('@navi 夜の通知はどうする？' + (decline ? '返信不要' : ''));
+    await tick();
+    assert.equal(finishes().length, 1);
+    assert.match(finishes()[0].text, decline ? /歩数/ : /夜は/);
+  }
 });

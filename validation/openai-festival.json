@@ -1,0 +1,68 @@
+{
+  "festival-before": {
+    "calls": 36,
+    "micros": 129438,
+    "sequences": 6,
+    "repeatOmedetou": 4,
+    "repeatYattane": 1,
+    "matchedPerTurn": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      5
+    ]
+  },
+  "festival-after": {
+    "calls": 36,
+    "micros": 137116,
+    "sequences": 6,
+    "repeatOmedetou": 0,
+    "repeatYattane": 0,
+    "matchedPerTurn": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      5
+    ]
+  },
+  "festival-final-context": {
+    "calls": 36,
+    "micros": 135099,
+    "sequences": 6,
+    "repeatOmedetou": 0,
+    "repeatYattane": 0,
+    "matchedPerTurn": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+    ]
+  },
+  "festival-final-single": {
+    "calls": 36,
+    "micros": 103776,
+    "sequences": 6,
+    "repeatOmedetou": 1,
+    "repeatYattane": 0,
+    "matchedPerTurn": [
+      6,
+      6,
+      6,
+      6,
+      6,
+      6
+    ]
+  },
+  "exhibit-after": {
+    "calls": 30,
+    "completed": 29,
+    "incomplete": 1,
+    "micros": 93250
+  }
+}

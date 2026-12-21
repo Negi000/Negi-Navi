@@ -38,6 +38,7 @@ function candidate(
   let voice: ReturnType<typeof outlook>;
   let loaded = false;
   let repeated = false;
+  let invitation: { thread: number; reply: string; signature: string; prompt?: undefined } | undefined;
   for (const m of messages) {
     if (
       !Number.isSafeInteger(m?.seq) ||
@@ -85,9 +86,10 @@ function candidate(
     const reply = composeReply(m.text, profile, voice?.kind);
     if (!reply) continue;
     if (skip.has(hash(reply))) repeated = true;
-    else return { thread: m.seq, reply, signature: hash(reply) };
+    else if (addressed) return { thread: m.seq, reply, signature: hash(reply) };
+    else invitation ??= { thread: m.seq, reply, signature: hash(reply) };
   }
-  return repeated ? 'repeat' : undefined;
+  return invitation ?? (repeated ? 'repeat' : undefined);
 }
 
 // Only the dedicated activity grant can publish a generated reply.

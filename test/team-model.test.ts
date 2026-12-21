@@ -143,6 +143,7 @@ test('generation error, missing usage, refusal, overrun or unsafe text never pos
     'https://example.org',
     'APIキー',
     '実行しました',
+    '台本の好きな一節を味わってみたいです。ુલ',
   ]) {
     const f = fixture(t, async (r) => {
       if (result === 'error') throw Error('timeout');
@@ -366,7 +367,7 @@ test('respect conversational opt-outs before sending to a model, but keep invita
   ]) {
     assert.equal(request(body)?.input, body);
   }
-  assert.match(request('お祝いして')!.instructions, /聞いてほしい/);
+  assert.match(request('お祝いして')!.instructions, /傾聴/);
 });
 
 test('a quoted label does not cancel a question or override a real opt-out', (t) => {

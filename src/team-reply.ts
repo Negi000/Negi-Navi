@@ -136,10 +136,15 @@ export function composeReply(text: string, profile: Profile, value?: Priority) {
               : idea.action[focus];
   const thought = action + (polite ? 'たいです。' : 'たいな。');
   if (progress) {
-    const celebrate = polite ? 'うまくいったんですね。' : 'うまくいったんだね。';
+    const celebrate = {
+      steps: polite ? '歩数の件、一歩前進ですね。' : '歩数のほう、一歩前進だね！',
+      notice: polite ? '通知がうまくいったんですね。' : '通知、うまくいったんだね！',
+      bug: polite ? '不具合の件、よかったですね。' : 'うまくいってよかった！',
+      screen: polite ? '画面が形になりましたね。' : '画面が形になったね！',
+    }[topic];
     if (focus === 'joy' || focus === 'cheer')
       return celebrate + (polite ? first + 'もうれしいです。' : '一緒に喜びたいな。');
-    return celebrate + (polite ? '決め手は何でしたか？' : '何が決め手だったの？');
+    return celebrate;
   }
   if (profile.style === 'steps' || wantsSteps) return '1. ' + idea.first + '。\n2. ' + thought;
   if (!asking && focus === 'listen') return idea.question + (polite ? 'でしょうか？' : 'かな？');
