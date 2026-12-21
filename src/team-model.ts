@@ -5,11 +5,19 @@ import { avoidReply, priority, publicFirst } from './team-reply.ts';
 import { priorities } from './values.ts';
 import { outlook } from './wishes.ts';
 
-const maxInput = 4096,
-  cap = 384;
+function limits(model?: TeamModel) {
+  const chars = model?.inputChars ?? 600;
+  const cap = model?.outputTokens ?? 384;
+  check(chars === 600 || chars === 1800);
+  check([384, 1536, 4096, 8192].includes(cap));
+  if (chars !== 600 || cap !== 384) check((model?.provider ?? 'openai') === 'openai');
+  return { chars, cap, maxInput: chars === 600 ? 4096 : 8192 };
+}
 export type TeamModel = {
   provider?: 'openai' | 'gemini' | 'anthropic';
   effort?: 'low' | 'medium';
+  inputChars?: number;
+  outputTokens?: number;
   name: string;
   inputRate: number;
   outputRate: number;
@@ -18,7 +26,7 @@ export type TeamModel = {
 };
 
 // Rates are integer micro-USD per thousand tokens, rounded up by the operator.
-export function cost(m: TeamModel, input = maxInput, output = cap) {
+export function cost(m: TeamModel, input = limits(m).maxInput, output = limits(m).cap) {
   return Math.ceil((input * m.inputRate + output * m.outputRate) / 1000);
 }
 export function terms(m: TeamModel) {
@@ -26,7 +34,8 @@ export function terms(m: TeamModel) {
   check(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$/.test(name));
   for (const x of [inputRate, outputRate, daily])
     check(Number.isSafeInteger(x) && x > 0 && x <= 1_000_000_000);
-  const run = cost(m);
+  const { chars, cap, maxInput } = limits(m);
+  const run = cost(m, maxInput, cap);
   check(run <= daily);
   return {
     provider: m.provider ?? 'openai',
@@ -35,6 +44,8 @@ export function terms(m: TeamModel) {
     outputRate,
     daily,
     run,
+    ...(chars !== 600 ? { inputChars: chars, maxInput } : {}),
+    ...(cap !== 384 ? { outputTokens: cap } : {}),
     ...(m.effort ? { effort: m.effort } : {}),
   };
 }
@@ -84,6 +95,8 @@ export function teamModel(env: NodeJS.ProcessEnv): TeamModel | undefined {
     provider,
     effort,
     name,
+    inputChars: Number(env.NAVI_T1_INPUT_CHARS ?? 600),
+    outputTokens: Number(env.NAVI_T1_OUTPUT_TOKENS ?? 384),
     inputRate: Number(env.NAVI_T1_INPUT_RATE),
     outputRate: Number(env.NAVI_T1_OUTPUT_RATE),
     daily: Number(env.NAVI_T1_DAILY_MICROS),
@@ -102,11 +115,12 @@ function shareable(s: string) {
   );
 }
 
-export function teamPrompt(n: Navi, project: string, agent: string, text: string) {
+export function teamPrompt(n: Navi, project: string, agent: string, text: string, model?: TeamModel) {
+  const { chars, maxInput } = limits(model);
   const prefix = '@' + agent + ' #AI ';
   if (!text.startsWith(prefix)) return;
   const input = text.slice(prefix.length).trim();
-  if (!input || input.length > 600 || !shareable(input) || avoidReply(input)) return;
+  if (!input || input.length > chars || !shareable(input) || avoidReply(input)) return;
   const profile = n.effective(project);
   const focus = outlook(n, project)?.kind ?? priority(profile.character);
   const value = focus === 'experiment' ? '根拠を大切に、小さな実験から試すこと' : priorities[focus].value;
@@ -144,7 +158,13 @@ export async function infer(
   signal: AbortSignal,
   usage: (input: number, output: number, estimated: number) => void,
 ) {
-  if (signal.aborted) return;
+  const { chars, maxInput, cap } = limits(m);
+  if (
+    signal.aborted ||
+    prompt.input.length > chars ||
+    Buffer.byteLength(prompt.input + prompt.instructions) + 512 > maxInput
+  )
+    return;
   let recorded = false;
   const answer = await m.generate({
     ...prompt,

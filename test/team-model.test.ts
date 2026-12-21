@@ -384,3 +384,56 @@ test('a quoted label does not cancel a question or override a real opt-out', (t)
   ])
     assert.equal(prompt(s), undefined);
 });
+
+test('larger input and reasoning budgets require fresh consent and preserve content checks', async (t) => {
+  const { n } = fixture(t, async () => answer);
+  const env = {
+    OPENAI_API_KEY: 'fixture',
+    NAVI_T1_MODEL: 'gpt-6-luna',
+    NAVI_T1_INPUT_RATE: '125',
+    NAVI_T1_OUTPUT_RATE: '500',
+    NAVI_T1_DAILY_MICROS: '6000',
+  };
+  const base = teamModel(env)!;
+  const extended = teamModel({ ...env, NAVI_T1_INPUT_CHARS: '1800' })!;
+  const large = teamModel({ ...env, NAVI_T1_INPUT_CHARS: '1800', NAVI_T1_OUTPUT_TOKENS: '8192' })!;
+  const open = (model: TeamModel) => {
+    const a = new TeamActivity(n, project, agent, { model, channel, token, limit: 3 });
+    a.bind('size');
+    return a;
+  };
+  open(base).set(true);
+  assert.equal(open(extended).view().enabled, false);
+  open(extended).set(true);
+  assert.equal(open(large).view().enabled, false);
+  assert.equal(terms(base).run, 704);
+  assert.equal(terms(large).run, 5120);
+  assert.throws(() => terms({ ...large, daily: 5119 }));
+  assert.throws(() => terms({ ...large, provider: 'gemini' }));
+  assert.throws(() => terms({ ...large, outputTokens: 999999 }));
+  assert.throws(() => terms({ ...large, inputChars: 1801 }));
+  const text = '会議'.repeat(900);
+  const prompt = (body: string, m: TeamModel) => teamPrompt(n, project, agent, '@navi #AI ' + body, m);
+  assert(!prompt(text, base));
+  assert(!prompt(text + '。', large));
+  assert(!prompt(text.slice(0, 1700) + '外部送信禁止', large));
+  const long = prompt(text, large)!;
+  assert.equal(long.input, text);
+  const signal = new AbortController().signal;
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    requests++;
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.max_output_tokens, 8192);
+    assert.equal(body.input, text);
+    return Response.json({
+      status: 'completed',
+      usage: { input_tokens: 2000, output_tokens: 3000 },
+      output: [{ content: [{ type: 'output_text', text: requests === 1 ? answer : 'あ'.repeat(201) }] }],
+    });
+  });
+  assert.equal(await infer(base, long, signal, () => {}), undefined);
+  assert.equal(await infer(large, long, signal, (i, o, c) => assert.equal(c, 1750)), answer);
+  assert.equal(await infer(large, long, signal, () => {}), undefined);
+  assert.equal(requests, 2);
+});

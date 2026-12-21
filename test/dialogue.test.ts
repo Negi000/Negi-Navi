@@ -249,3 +249,35 @@ test('approved support preference is optional, an explicit request for advice st
   await say('配布について相談したい');
   assert.doesNotMatch(calls[2].input, /まず話を聞く|怖い/);
 });
+
+test('automatic dialogue retains stored turns beyond its recent model context', async (t) => {
+  const { n, calls, say, advance } = setup(t);
+  const stored = ['通話は北館で決定', '表示色を確認', '表示順を確認'];
+  for (const user of stored)
+    n.run('INSERT INTO turns(project,user,answer,at,mode) VALUES(?,?,?,?,?)', p, user, '了解', n.now(), 'auto-api');
+  await say('配置の設計を比較して');
+  assert.deepEqual(JSON.parse(calls[0].input).history.map((h: { user: string }) => h.user), stored.slice(1));
+  advance(31 * 60 * 1000);
+  await say('表示の設計を比較して');
+  assert.deepEqual(JSON.parse(calls[1].input).history, []);
+  assert.equal(n.row('SELECT count(*) AS total FROM turns WHERE project=? AND user=?', p, stored[0]).total, 1);
+});
+
+test('manual OpenAI default cap cannot turn incomplete output into a saved answer', async (t) => {
+  const { n } = setup(t);
+  n.provider = responses('fixture', 'mock');
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    calls++;
+    assert.equal(JSON.parse(String(init.body)).max_output_tokens, 1200);
+    return Response.json({
+      status: 'incomplete',
+      incomplete_details: { reason: 'max_output_tokens' },
+      usage: { input_tokens: 200, output_tokens: 1200 },
+      output: [{ content: [{ type: 'output_text', text: JSON.stringify({ answer: '途中の断片', observation: '' }) }] }],
+    });
+  });
+  await assert.rejects(n.chat(p, '配置の設計を比較して', true, false, false), /出力上限/);
+  assert.equal(calls, 1);
+  assert.equal(n.row('SELECT count(*) AS total FROM turns WHERE project=?', p).total, 0);
+});

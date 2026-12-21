@@ -103,7 +103,12 @@ export function responses(apiKey: string, model: string, effort?: 'low' | 'mediu
     check(r.ok, 'モデルに接続できません。キー・モデルと利用枠を確認してください。');
     const data: any = await r.json();
     usage?.(data.usage?.input_tokens, data.usage?.output_tokens);
-    if (cap) check(data.status !== 'incomplete');
+    check(
+      data.status !== 'incomplete',
+      data.incomplete_details?.reason === 'max_output_tokens'
+        ? '出力上限に達したため、未完了の返答を破棄しました。'
+        : 'モデルの返答が完了しなかったため破棄しました。',
+    );
     const raw = str(
       data.output
         ?.flatMap((x: any) => x.content ?? [])

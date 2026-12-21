@@ -57,7 +57,7 @@ function candidate(
     )
       continue;
     if (model) {
-      const prompt = teamPrompt(n, project, agent, m.text);
+      const prompt = teamPrompt(n, project, agent, m.text, model);
       if (!prompt) continue;
       // Ignore cosmetic edits for deduplication, never rewrite the provider input.
       const input = prompt.input.replace(/[?？!！。]+$/u, '').trimEnd() || prompt.input;
