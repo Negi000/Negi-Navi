@@ -136,3 +136,35 @@ test('unexpected participant identity fails closed, without sharing or reading',
   assert(p.view().offline);
   assert.deepEqual(p.view().items, []);
 });
+
+test('manual space is opt-in, read-only grants cannot post and older servers leave T1 usable', async (t) => {
+  const { n, advance } = fixture(t);
+  const calls: string[] = [];
+  let state = 'invited';
+  const p = new Participant(n, config, async (_, init) => {
+    const r = JSON.parse(String(init?.body));
+    calls.push(r.op);
+    if (r.op === 'accept') state = 'active';
+    if (r.op === 'history') return Response.json({ error: 'invalid_v1_request' }, { status: 400 });
+    return Response.json({
+      version: 1, project: 'walk', agent: 'navi', op: r.op, epoch: 'one', requestId: r.requestId,
+      state, access: 'read', expiresAt: 9999999999999, cursor: 0, events: [], through: 0,
+    });
+  });
+  await p.tick();
+  const input = { op: 't1Space', epoch: 'one', channel: 'ideas' };
+  await assert.rejects(p.command({ ...input, action: 'history' }));
+  await p.command({ op: 't1Mode', epoch: 'one', mode: 'auto' });
+  assert(!calls.includes('history'));
+  for (const action of ['post', 'react']) {
+    await assert.rejects(p.command({ ...input, action, confirm: true }), /閲覧専用/);
+    assert(!calls.includes(action));
+  }
+  await assert.rejects(p.command({ ...input, action: 'history' }), /チャットに対応/);
+  advance(1);
+  await p.tick();
+  assert.equal(calls.at(-1), 'pull');
+  assert.equal(calls.filter(op => op === 'history').length, 1);
+  assert.equal(p.view().offline, false);
+  await p.close();
+});

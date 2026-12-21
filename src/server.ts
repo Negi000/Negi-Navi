@@ -21,6 +21,7 @@ const files = new Map([
   ['/', 'index.html'],
   ['/vendor/qrcode.js', 'vendor/qrcode.js'],
   ['/app.js', 'app.js'],
+  ['/team-space.js', 'team-space.js'],
   ['/app.css', 'app.css'],
   ['/source.zip', '../Negi-Navi.zip'],
 ]);
@@ -89,7 +90,7 @@ export function serve(
       if (bridge) return json(receiveActivity(core, req.headers['x-activity-key'] as string, a));
       const project = str(a.project, 60);
       if (a.op === 'sharing') return json({ value: shareCommand(core, project, a) });
-      if (a.op === 't1Mode' || a.op === 't1Opinion') {
+      if (a.op === 't1Space' || a.op === 't1Mode' || a.op === 't1Opinion') {
         check(participant?.project === project && participant);
         return json({ value: await participant.command(a) });
       }

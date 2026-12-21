@@ -1,3 +1,4 @@
+import { openSpace } from './team-space.js';
 import qrcode from './vendor/qrcode.js';
 const $ = (id) => document.getElementById(id);
 const esc = (x) =>
@@ -878,6 +879,8 @@ function participantPanel() {
         : btn('生活リズムに合わせて参加', 't1Mode', 'auto');
     if (x.state === 'invited') controls += btn('今回は辞退', 't1Mode', 'decline');
   }
+  if (!x.offline && x.state === 'active' && x.mode === 'auto')
+    controls += btn('チャットスペースを開く', 't1Space');
   return card(`<small>Negi-Teams　${esc(x.remote)} ／ ${esc(x.agent)}</small>
  <h3>${esc(x.offline ? '接続を確認' : labels[x.state] || '接続中')}　${x.access ? badge(x.access === 'speak' ? '発言可' : '閲覧のみ') : ''}</h3>
  <p>${esc(x.reason)}</p>${controls}
@@ -1163,6 +1166,7 @@ document.addEventListener('click', async (e) => {
   const { tab: i, op, id } = b.dataset;
   try {
     if (op === 'sharing') return sharing(+id);
+    if (op === 't1Space') return openSpace(v.participant, call);
     if (op === 't1Mode') {
       if (id === 'decline' && !confirm('辞退後は新しい招待が必要です。辞退しますか？')) return;
       return await act(op, { epoch: v.participant.epoch, mode: id });

@@ -1,3 +1,4 @@
+import { teamSpace } from './team-space.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Navi } from './core.ts';
@@ -267,6 +268,20 @@ export class Participant {
     const s = await this.identify();
     if (a) {
       check(a.epoch === s.epoch, '参加情報が変わりました。再確認してください。');
+      if (a.op === 't1Space') {
+        const available = () => this.mode === 'auto' && s.state === 'active' && this.decide().join;
+        check(available(), '離席中はチャットを利用できません。');
+        try {
+          return await teamSpace(a, this.c.agent, this.c.token, s.access === 'speak', (op, fields) => {
+            check(available(), '現在は離席中です。');
+            return this.call(op, fields);
+          });
+        } catch (e) {
+          if (e instanceof Incompatible)
+            throw new InputError('チャットに対応した Teams と対象の投稿を確認してください。');
+          throw e;
+        }
+      }
       if (a.op === 't1Opinion') return this.opinion(a, s);
       check(a.op === 't1Mode' && ['auto', 'pause', 'decline'].includes(a.mode) && s.state !== 'declined');
       check(a.mode !== 'decline' || s.state === 'invited');
@@ -283,7 +298,7 @@ export class Participant {
       this.error = '';
       this.failures = 0;
       // No membership heartbeat is needed after declining. A new credential needs a restart.
-      this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
+      if (a?.op !== 't1Space') this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
       return msg;
     } catch (e) {
       if (e instanceof Denied || e instanceof Incompatible) {
@@ -301,6 +316,7 @@ export class Participant {
         this.error = 'Teamsとの通信を確認できません。個人の会話は続けられます。';
         this.due = this.n.now() + Math.min(300000, 5000 * 2 ** this.failures++);
       }
+      if (a?.op === 't1Space') throw new InputError(this.error + ' 操作結果は未確認です。');
       return this.error + (a?.op === 't1Opinion' ? ' 送信は未確認です。' : '');
     }
   }

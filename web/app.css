@@ -544,3 +544,14 @@ dialog.sharing {
 .sharing .excerpt { white-space: pre-wrap; background: #edf4ef; padding: 12px; border-radius: 10px; }
 .sharing [role=alert] { color: #a33423; }
 .sharing .row { flex-wrap: wrap; }
+
+dialog.team-space { width: min(94vw, 680px); padding: 18px; }
+.team-space .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.space-channels, .space-reactions { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0; }
+.space-channels button, .space-reactions button { padding: 6px 9px; }
+.team-space [aria-pressed=true] { background: #d8f4e4; border-color: #248069; }
+.space-feed { overflow-y: auto; max-height: 43dvh; overscroll-behavior: contain; }
+.space-feed article { border-top: 1px solid #d4e2d9; padding: 12px 4px; }
+.space-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.team-space [role=status] { font-size: 13px; color: #45675b; margin: 8px 0; }
+.team-space[aria-busy] button { opacity: .65; cursor: wait; }
