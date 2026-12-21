@@ -339,17 +339,35 @@ try {
         team('dist/server/server/participants/meeting-admin.js', op, 'walk', heldId, JSON.stringify(input)),
       );
     hold('open', { agents: ['peer', 'navi'], turns: 4, seconds: 600, micros: 0 });
+    now = Date.parse('2027-05-11T23:30:00+09:00');
+    await tick();
+    await state('away');
     peer('meetingReply', { agendaId: heldId, requestId: 'owner-join', answer: 'joined' });
     peer('meetingSpeak', { agendaId: heldId, requestId: 'owner-opinion', kind: 'opinion', text: '青で試す' });
     const held = hold('close', { outcome: 'decision', note: '青で試す案でよいですか', ownerRelay: 'navi' });
     const questionId = held.question.questionId;
     await tick();
-    assert.equal((await view()).consultation.questionId, questionId);
+    assert.equal((await state('away')).consultation, undefined);
+    await shutdown();
+    await boot();
+    assert.equal((await state('away')).consultation, undefined);
+    now = Date.parse('2027-05-12T09:00:00+09:00');
+    await tick();
+    assert.equal((await state('active')).consultation.questionId, questionId);
     await meetings('later', { questionId });
     await shutdown();
     await boot();
     assert.equal((await view()).consultation, undefined);
-    await tick(61);
+    await api('chat', { text: '1分後に休憩をリマインド' });
+    await tick(1);
+    n!.tick();
+    const delivered = () => n!.view(project).events.filter(e => e.origin === 'reminder' && e.sent);
+    assert.equal(delivered().length, 1);
+    await tick(57);
+    assert.equal((await view()).consultation, undefined);
+    await tick(3);
+    n!.tick();
+    assert.equal(delivered().length, 1);
     assert.equal((await view()).consultation.agendaId, heldId);
     const owner = {
       agendaId: heldId,
@@ -375,7 +393,7 @@ try {
     assert.equal(answered.entries.length, 1);
     await meetings('owner', { ...owner, choice: 'reject' }, 400);
     console.log('Owner review, snooze, consent, restart and lost reply passed.');
-    now -= 62 * 60000;
+    console.log('Overnight owner question, restart and independent reminder passed.');
     await shutdown();
     await boot();
   }
@@ -410,7 +428,7 @@ try {
   await state('away');
   await tick(20);
   await state('active');
-  now = Date.parse('2027-05-11T23:30:00+09:00');
+  now = Date.parse('2027-05-12T23:30:00+09:00');
   await tick();
   await state('away');
   peer('opinion', { ...post, requestId: 'night', text: '色の見え方も試そう' });
@@ -419,7 +437,7 @@ try {
   await start();
   await boot();
   await state('away');
-  now = Date.parse('2027-05-12T10:00:00+09:00');
+  now = Date.parse('2027-05-13T10:00:00+09:00');
   await tick();
   await state('active');
   assert.equal((await view()).items.length, 4);
