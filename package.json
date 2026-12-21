@@ -9,6 +9,7 @@
   "scripts": {
     "test:t1": "node scripts/participant-e2e.ts",
     "simulate:team": "node scripts/team-month.ts",
+    "test:roundtable": "node scripts/team-roundtable.ts",
     "test:teams": "node scripts/teams-roundtrip.ts",
     "start": "node src/server.ts",
     "test": "node --test test/*.test.ts",

@@ -866,6 +866,7 @@ function growth() {
  <h2>作業から学んだ手順</h2>${empty('このプロジェクトの別々の依頼で同じキーワードと手順を記録すると、承認後に関連する依頼で手順を表示します。自動実行はしません。')}
  ${v.practices.map((r) => card(`${badge(status[r.status])} <small>${r.n}件の依頼</small><h3>${esc(r.label)}</h3><p>${esc(r.body)}</p>${r.status === 'pending' ? btn('承認', 'acceptRule', r.id, 'primary') + ' ' + btn('見送り', 'rejectRule', r.id) : r.status === 'active' ? btn('取り消す', 'revertRule', r.id) : ''}`)).join('')}`;
 }
+const teamProvider = {openai:'OpenAI',gemini:'Google Gemini',anthropic:'Anthropic Claude'};
 function participantPanel() {
   const x = v.participant;
   if (!x) return '';
@@ -887,7 +888,7 @@ function participantPanel() {
     if (a.pricing) {
       const { name, daily, run } = a.pricing;
       const { reserved, estimated, unknown, input, output } = a.spending;
-      controls += `<p>OpenAI ／ ${esc(name)}　1回 ${run} µUSD<br>24時間の予約 ${reserved} / ${daily} µUSD<br>報告分の概算 ${estimated} µUSD　利用量未確認 ${unknown} 件<br>入力 ${input} ・ 出力 ${output} トークン</p>
+      controls += `<p>${esc(teamProvider[a.pricing.provider])} ／ ${esc(name)}　1回 ${run} µUSD<br>24時間の予約 ${reserved} / ${daily} µUSD<br>報告分の概算 ${estimated} µUSD　利用量未確認 ${unknown} 件<br>入力 ${input} ・ 出力 ${output} トークン</p>
       <p class="dim">「@${esc(x.agent)} #AI 」で始まる親投稿の本文を外部に送信します。100万 µUSD = 1 米ドル。単価は設定値です。</p>`;
     }
     if (a.enabled) {
@@ -1185,7 +1186,7 @@ document.addEventListener('click', async (e) => {
       const { epoch, remote, agent, activity: { channel, limit, pricing } } = v.participant;
       const enabled = id === 'on';
       const details = pricing
-        ? `「@${agent} #AI 」で始まる親投稿の本文とナビの口調・価値観の分類を OpenAI（${pricing.name}）に送信し、個別確認なしで回答を投稿します。入力／出力の設定単価は千トークンあたり ${pricing.inputRate}／${pricing.outputRate} µUSD、1回の予約は ${pricing.run} µUSD、24時間の上限は ${pricing.daily} µUSD です。実際の請求額は異なる場合があります。`
+        ? `「@${agent} #AI 」で始まる親投稿の本文とナビの口調・価値観の分類を ${teamProvider[pricing.provider]}（${pricing.name}）に送信し、個別確認なしで回答を投稿します。入力／出力の設定単価は千トークンあたり ${pricing.inputRate}／${pricing.outputRate} µUSD、1回の予約は ${pricing.run} µUSD、24時間の上限は ${pricing.daily} µUSD です。実際の請求額は異なる場合があります。`
         : '最近の関心に合う投稿やナビ宛ての投稿に、ナビの口調や価値観を反映して個別確認なしで返信します。関心が相手に伝わることがあります。無課金です。';
       if (enabled && !confirm(`${remote} の ${channel} で24時間に最大${limit}回。
 ${details}

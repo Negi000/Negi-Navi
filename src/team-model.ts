@@ -1,4 +1,4 @@
-import { responses, type Provider, type Navi } from './core.ts';
+import { geminiResponses, responses, type Provider, type Navi } from './core.ts';
 import { check } from './domain.ts';
 import { safeExcerpt } from './ideas.ts';
 import { avoidReply, priority, publicFirst } from './team-reply.ts';
@@ -8,6 +8,7 @@ import { outlook } from './wishes.ts';
 const maxInput = 4096,
   cap = 384;
 export type TeamModel = {
+  provider?: 'openai' | 'gemini' | 'anthropic';
   name: string;
   inputRate: number;
   outputRate: number;
@@ -26,20 +27,55 @@ export function terms(m: TeamModel) {
     check(Number.isSafeInteger(x) && x > 0 && x <= 1_000_000_000);
   const run = cost(m);
   check(run <= daily);
-  return { name, inputRate, outputRate, daily, run };
+  return { provider: m.provider ?? 'openai', name, inputRate, outputRate, daily, run };
+}
+
+// Single text turn. Never enable tools, history or prompt caching.
+function claudeMessages(key: string, model: string): Provider {
+  return async ({ instructions, input, cap, signal, usage }) => {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      redirect: 'error',
+      headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify({
+        model,
+        system: instructions,
+        messages: [{ role: 'user', content: input }],
+        max_tokens: cap,
+      }),
+      signal: signal ?? AbortSignal.timeout(40000),
+    });
+    check(response.ok);
+    const data: any = await response.json();
+    const stats = data.usage;
+    check(!stats?.cache_creation_input_tokens && !stats?.cache_read_input_tokens);
+    usage?.(stats?.input_tokens, stats?.output_tokens);
+    check(data.stop_reason === 'end_turn' && data.content?.length === 1 && data.content[0].type === 'text');
+    check(typeof data.content[0].text === 'string');
+    return data.content[0].text;
+  };
 }
 
 export function teamModel(env: NodeJS.ProcessEnv): TeamModel | undefined {
-  if (env.NAVI_T1_MODEL === undefined) return;
+  if (env.NAVI_T1_MODEL === undefined && env.NAVI_T1_PROVIDER === undefined) return;
   const name = env.NAVI_T1_MODEL;
-  const key = env.OPENAI_API_KEY;
+  check(name);
+  const provider = env.NAVI_T1_PROVIDER ?? 'openai';
+  check(provider === 'openai' || provider === 'gemini' || provider === 'anthropic');
+  const [key, adapter] =
+    provider === 'gemini'
+      ? [env.GEMINI_API_KEY, (key: string, model: string) => geminiResponses(key, model, true)]
+      : provider === 'anthropic'
+        ? [env.ANTHROPIC_API_KEY, claudeMessages]
+        : [env.OPENAI_API_KEY, responses];
   check(key?.trim());
-  const m = {
+  const m: TeamModel = {
+    provider,
     name,
     inputRate: Number(env.NAVI_T1_INPUT_RATE),
     outputRate: Number(env.NAVI_T1_OUTPUT_RATE),
     daily: Number(env.NAVI_T1_DAILY_MICROS),
-    generate: responses(key!, name),
+    generate: adapter(key!, name),
   };
   terms(m);
   return m;
@@ -92,6 +128,7 @@ export async function infer(
   signal: AbortSignal,
   usage: (input: number, output: number, estimated: number) => void,
 ) {
+  if (signal.aborted) return;
   let recorded = false;
   const answer = await m.generate({
     ...prompt,

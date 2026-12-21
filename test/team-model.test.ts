@@ -204,3 +204,91 @@ test('Responses adapter sends only this turn with store disabled and no tools', 
     answer,
   );
 });
+
+const multiEnv = {
+  NAVI_T1_MODEL: 'fixture',
+  NAVI_T1_INPUT_RATE: '1000',
+  NAVI_T1_OUTPUT_RATE: '2000',
+  NAVI_T1_DAILY_MICROS: '4864',
+  OPENAI_API_KEY: 'openai-test',
+  GEMINI_API_KEY: 'gemini-test',
+  ANTHROPIC_API_KEY: 'anthropic-test',
+};
+test('unknown providers and missing settings never select a different account', () => {
+  for (const env of [
+    { ...multiEnv, NAVI_T1_PROVIDER: 'other' },
+    { ...multiEnv, NAVI_T1_PROVIDER: 'gemini', GEMINI_API_KEY: '' },
+    { ...multiEnv, NAVI_T1_PROVIDER: 'anthropic', ANTHROPIC_API_KEY: '' },
+    { NAVI_T1_PROVIDER: 'gemini' },
+  ])
+    assert.throws(() => teamModel(env));
+});
+test('switching providers at the same model name and price requires separate consent', (t) => {
+  const { n } = fixture(t, async () => answer);
+  for (const provider of ['openai', 'gemini', 'anthropic']) {
+    const model = teamModel({ ...multiEnv, NAVI_T1_PROVIDER: provider })!;
+    const a = new TeamActivity(n, project, agent, { channel, limit: 3, token, model });
+    a.bind('independent');
+    assert.equal(a.view().pricing!.provider, provider);
+    assert.equal(a.view().enabled, false);
+    a.set(true);
+  }
+});
+for (const provider of ['gemini', 'anthropic']) {
+  test(provider + ' uses one public turn and accounts for partial, hidden and blocked output', async (t) => {
+    const { n } = fixture(t, async () => answer);
+    const m = teamModel({ ...multiEnv, NAVI_T1_PROVIDER: provider })!;
+    const prompt = teamPrompt(n, project, agent, question)!;
+    let phase = 'ok';
+    const controller = new AbortController();
+    const bills: number[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: string, opts: RequestInit) => {
+      assert.equal(opts.redirect, 'error');
+      assert(opts.signal);
+      const header = new Headers(opts.headers);
+      const body = JSON.parse(String(opts.body));
+      assert.equal(body.tools, undefined);
+      assert(!JSON.stringify(body).includes('秘密の設定'));
+      if (provider === 'gemini') {
+        assert.equal(url, 'https://generativelanguage.googleapis.com/v1beta/models/fixture:generateContent');
+        assert.equal(header.get('x-goog-api-key'), 'gemini-test');
+        assert.equal(body.generationConfig.maxOutputTokens, 384);
+        assert.deepEqual(body.contents, [{ role: 'user', parts: [{ text: prompt.input }] }]);
+        return Response.json({
+          usageMetadata:
+            phase === 'unknown'
+              ? undefined
+              : { promptTokenCount: 120, totalTokenCount: 160, thoughtsTokenCount: 15 },
+          candidates: [
+            {
+              finishReason: phase === 'partial' ? 'MAX_TOKENS' : 'STOP',
+              content: {
+                parts: [
+                  { text: 'hidden', thought: true },
+                  phase === 'tool' ? { functionCall: { name: 'bad' } } : { text: answer },
+                ],
+              },
+            },
+          ],
+        });
+      }
+      assert.equal(url, 'https://api.anthropic.com/v1/messages');
+      assert.equal(header.get('x-api-key'), 'anthropic-test');
+      assert.equal(header.get('anthropic-version'), '2023-06-01');
+      assert.equal(body.max_tokens, 384);
+      assert.equal(body.system, prompt.instructions);
+      assert.deepEqual(body.messages, [{ role: 'user', content: prompt.input }]);
+      return Response.json({
+        stop_reason: phase === 'partial' ? 'max_tokens' : 'end_turn',
+        content: [{ type: phase === 'tool' ? 'tool_use' : 'text', text: answer }],
+        usage: phase === 'unknown' ? undefined : { input_tokens: 120, output_tokens: 40 },
+      });
+    });
+    const run = () => infer(m, prompt, controller.signal, (_i, _o, price) => bills.push(price));
+    assert.equal(await run(), answer);
+    for (phase of ['partial', 'tool', 'unknown']) await assert.rejects(run());
+    assert.deepEqual(bills, [200, 200, 200]);
+    controller.abort();
+    assert.equal(await run(), undefined);
+  });
+}

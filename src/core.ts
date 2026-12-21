@@ -115,9 +115,9 @@ export function responses(apiKey: string, model: string): Provider {
     return { answer: str(result?.answer, 10000), observation: result.observation };
   };
 }
-export function geminiResponses(key: string, model: string): Provider {
+export function geminiResponses(key: string, model: string, strict = false): Provider {
   check(/^[a-zA-Z0-9._-]+$/.test(model));
-  return async ({ instructions, input, cap, usage }) => {
+  return async ({ instructions, input, cap, usage, signal }) => {
     const r = await fetch(
       'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
       {
@@ -128,13 +128,20 @@ export function geminiResponses(key: string, model: string): Provider {
           contents: [{ role: 'user', parts: [{ text: input }] }],
           generationConfig: { maxOutputTokens: cap ?? 2048 },
         }),
-        signal: AbortSignal.timeout(45000),
+        redirect: 'error',
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
       },
     );
     check(r.ok, 'Gemini APIに接続できません。モデルと設定を確認してください。');
     const data: any = await r.json();
     const stats = data.usageMetadata;
+    if (strict) check(Number.isSafeInteger(stats?.totalTokenCount));
     usage?.(stats?.promptTokenCount, stats?.totalTokenCount - stats?.promptTokenCount);
+    if (strict) {
+      const candidate = data.candidates?.[0];
+      check(!data.promptFeedback?.blockReason && data.candidates?.length === 1 && candidate.finishReason === 'STOP');
+      check(candidate.content?.parts?.every((part: any) => typeof part.text === 'string' && !part.functionCall));
+    }
     if (cap && data.candidates?.[0]?.finishReason) check(data.candidates[0].finishReason === 'STOP');
     return str(
       data.candidates?.[0]?.content?.parts
