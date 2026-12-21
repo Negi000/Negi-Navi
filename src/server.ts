@@ -16,7 +16,7 @@ import { createServer } from 'node:http';
 import { existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { Navi, responses, geminiResponses } from './core.ts';
+import { Navi, responses, geminiResponses, reviewBeforeModel } from './core.ts';
 import { check, InputError, str, number } from './domain.ts';
 
 const files = new Map([
@@ -136,8 +136,11 @@ export function serve(
         return json({ token, history, stats, cap });
       }
       if (a.op === 'chat') {
-        let confirmed: string | undefined;
-        if (a.extended === true) {
+        let confirmed: string | typeof reviewBeforeModel | undefined;
+        if (a.extended === true && a.prepare === true) {
+          check(a.engine === 'api' && a.ai === true && !a.contextToken);
+          confirmed = reviewBeforeModel;
+        } else if (a.extended === true) {
           const preview = previews.get(project);
           check(
             a.ai === true &&

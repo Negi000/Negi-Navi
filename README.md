@@ -2,7 +2,7 @@
 
 Core v0.32.0
 
-[シリーズ全体設計](ARCHITECTURE.md) ／ [Naviの現在地と開発計画](ROADMAP.md) ／ [Teamsの開発計画](integrations/negi-teams/ROADMAP.md)
+[相棒としての設計](DESIGN.md) ／ [シリーズ全体設計](ARCHITECTURE.md) ／ [Naviの現在地と開発計画](ROADMAP.md) ／ [Teamsの開発計画](integrations/negi-teams/ROADMAP.md)
 
 日本語で使える個人用の相棒。Node.js 24.14以降（検証は24.22.3）で、サーバーとSQLiteが一緒に動きます。実行時の追加パッケージ、外部アカウント、GPUは不要です。
 

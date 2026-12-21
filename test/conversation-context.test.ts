@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Navi, type Provider } from '../src/core.ts';
+import { Navi, reviewBeforeModel, type Provider } from '../src/core.ts';
 import { serve } from '../src/server.ts';
 import { conversationContext, responseBudget } from '../src/conversation-context.ts';
 
@@ -111,6 +111,13 @@ test('one use preview binds question, mode, diary, current sources and output bu
     return body;
   };
   add(n, '朗読会の会場は北館');
+  for (const auto of [true, false]) {
+    const ready = await request('chat', { prepare: true, auto });
+    assert.equal(ready.needsContext, true);
+  }
+  await request('chat', {}, 400);
+  assert.equal(n.row('SELECT count(*) AS c FROM turns').c, 1);
+  assert.equal(n.row('SELECT count(*) AS c FROM dialogueCalls').c, 0);
   const preview = await request('contextPreview');
   assert.equal(calls.length, 0);
   for (const patch of [{ text: '別の質問' }, { auto: false }, { shareDiary: true }, { engine: 'gemini' }]) {
@@ -173,4 +180,30 @@ test('withheld correction blocks older context and a changed source cannot reuse
   n.run('UPDATE turns SET user=? WHERE id=?', '会場は白紙に戻す', changed);
   assert.throws(() => conversationContext(n, project, mode, question, next.digest));
   assert.throws(next.verify);
+});
+
+test('an extended submission respects private turns, homecoming, wishes and quiet time locally', async (t) => {
+  let now = Date.parse('2026-05-01T10:00+09:00');
+  let calls = 0;
+  const n = new Navi(':memory:', () => now, async () => {
+    calls++;
+    return 'unexpected';
+  });
+  t.after(() => n.close());
+  for (const message of ['同期処理が動かない', '同期処理を試した', '同期処理が直った']) {
+    await n.chat(project, message);
+    now += 86400000;
+  }
+  const say = (text: string) => n.chat(project, text, true, false, false, {}, reviewBeforeModel);
+  assert.match((await say('オフレコで話そう')).answer, /保存もAPI送信もしていません/);
+  assert.match((await say('ただいま')).answer, /おかえり/);
+  assert.match((await say('ナギの夢は？')).answer, /同期処理/);
+  for (const text of ['思い出話は控えて', '今日は静かにして', '1分後に休憩をリマインド']) {
+    assert.ok((await say(text)).id);
+    assert.equal(n.row('SELECT count(*) AS c FROM turns WHERE user=?', text).c, 1);
+  }
+  n.dialogueLimits = { daily: 0, monthly: 0 };
+  assert.ok((await say(question)).id);
+  assert.equal(calls, 0);
+  assert.equal(n.row('SELECT count(*) AS c FROM dialogueCalls').c, 0);
 });

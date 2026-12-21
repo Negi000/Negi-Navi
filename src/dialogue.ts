@@ -89,16 +89,22 @@ export function choose(s: Signal): Plan | undefined {
   return { tone: question ? '相談' : '会話', tokens: question ? 640 : 320, priority: question };
 }
 
+// The preflight never spends a slot. Check again inside the reservation transaction.
+export function dialogueBlock(n: Navi, plan: Plan) {
+  const u = dialogueUsage(n);
+  if (u.today >= u.daily || u.total >= u.monthly) return '会話の利用枠に到達';
+  if (
+    !plan.priority &&
+    ((u.daily > 1 && u.today === u.daily - 1) || (u.monthly > 1 && u.total === u.monthly - 1))
+  )
+    return '相談用に最後の1回を確保';
+}
+
 function reserve(n: Navi, engine: string, plan: Plan) {
   return n.tx(() => {
     n.run('DELETE FROM dialogueCalls WHERE at<=?', n.now() - 30 * day);
-    const u = dialogueUsage(n);
-    if (u.today >= u.daily || u.total >= u.monthly) return '会話の利用枠に到達';
-    if (
-      !plan.priority &&
-      ((u.daily > 1 && u.today === u.daily - 1) || (u.monthly > 1 && u.total === u.monthly - 1))
-    )
-      return '相談用に最後の1回を確保';
+    const blocked = dialogueBlock(n, plan);
+    if (blocked) return blocked;
     return Number(
       n.run('INSERT INTO dialogueCalls(at,engine,cap) VALUES(?,?,?)', n.now(), engine, plan.tokens)
         .lastInsertRowid,

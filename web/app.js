@@ -1491,14 +1491,18 @@ document.addEventListener('submit', async (e) => {
         shareDiary: $('ai').checked && $('shareDiary').checked,
         extended: $('ai').checked && $('extended').checked,
       };
-      $('extended').checked=false;
-      if(data.extended) {
-        data.contextToken=await reviewContext(data);
-        if(!data.contextToken || current!==project || f.elements.text.value!==d.text ||
-           !$('ai').checked || data.auto!==automatic() || data.shareDiary!==$('shareDiary').checked ||
-           !$('engine').value.endsWith('api')) return;
+      $('extended').checked = false;
+      let r = await call('chat', data.extended ? { ...data, prepare: true } : data);
+      if (r.needsContext) {
+        const unchanged = () =>
+          current === project && f.elements.text.value === d.text && $('ai').checked &&
+          data.auto === automatic() && data.shareDiary === $('shareDiary').checked &&
+          $('engine').value.endsWith('api');
+        if (!unchanged()) return;
+        data.contextToken = await reviewContext(data);
+        if (!data.contextToken || !unchanged()) return;
+        r = await call('chat', data);
       }
-      const r = await call('chat',data);
       if (!r.id) tip(r.answer);
       else if (automatic()) tip([r.route || 'ローカル', ...(r.changes || [])].join(' ／ '));
       else if (r.changes?.length) tip('記憶　' + r.changes.join(' ／ '));

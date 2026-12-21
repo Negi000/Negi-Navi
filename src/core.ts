@@ -11,7 +11,7 @@ import {
 } from './echoes.ts';
 import { outlook, wishView, wishReply, setWish, withdrawStale, considerWishes } from './wishes.ts';
 import { continuity, innerReply, milestone, greetingThought } from './continuity.ts';
-import { choose, compose, dialogueUsage, dialogueDefaults } from './dialogue.ts';
+import { choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock } from './dialogue.ts';
 import { mindView } from './agenda.ts';
 import { boundaries, defaults as defaultLimits } from './deliberation.ts';
 import { observeExperiment } from './inquiry.ts';
@@ -67,6 +67,9 @@ type Prompt = {
   cap?: number;
   usage?: (input: number, output: number) => void;
 };
+// A chat submission can finish locally. Only an actual provider route asks for history review.
+export const reviewBeforeModel = Symbol('reviewBeforeModel');
+const needsReview = () => ({ id: 0, answer: '', needsContext: true as const });
 export type Provider = (request: Prompt) => Promise<string | { answer: string; observation: unknown }>;
 export function responses(apiKey: string, model: string, effort?: 'low' | 'medium'): Provider {
   return async ({ review, cap, usage, signal, ...prompt }) => {
@@ -641,7 +644,7 @@ export class Navi extends Workshop {
     shareDiary = false,
     useGemini = false,
     auto?: { phoneAuth?: () => void },
-    confirmedContext?: string,
+    confirmedContext?: string | typeof reviewBeforeModel,
   ) {
     const provider = useGemini ? this.gemini : this.provider;
     const mode = useGemini ? 'gemini' : 'api';
@@ -657,7 +660,8 @@ export class Navi extends Workshop {
         '会話の拡張にはPC版のOpenAIと自動記憶が必要です。',
       );
     }
-    const context = confirmedContext
+    const reviewing = confirmedContext === reviewBeforeModel;
+    const context = typeof confirmedContext === 'string'
       ? conversationContext(this, project, scope, user, confirmedContext)
       : undefined;
     const setting = echoPreference(user);
@@ -862,8 +866,11 @@ export class Navi extends Workshop {
         lookup: hits.some((h) => h.score >= 65) || this.match(project, user).length > 0,
         direct: !!kind || !!notes.length || !!signal || !!pledge,
       });
-      if (plan) {
-        comfort = plan.tone === '気持ちを受け止める';
+      const blocked = reviewing && plan ? dialogueBlock(this, plan) : undefined;
+      comfort = plan?.tone === '気持ちを受け止める';
+      if (blocked) reason = blocked;
+      else if (plan) {
+        if (reviewing) return needsReview();
         const version = () =>
           this.row(
             'SELECT revision,(SELECT max(id) FROM turns WHERE project=?) AS latest FROM settings',
@@ -958,6 +965,7 @@ export class Navi extends Workshop {
           changes: changes.filter((s) => s.startsWith('候補・')),
         };
       });
+    if (reviewing) return needsReview();
     const revision = this.row('SELECT revision FROM settings').revision;
     const cap = context?.cap;
     const history =
