@@ -18,6 +18,7 @@
     "report:efficiency": "node scripts/efficiency-report.ts",
     "bench:space": "node --use-env-proxy scripts/openai-space.ts",
     "test:t1": "node scripts/participant-e2e.ts",
+    "test:quotes": "node scripts/quote-review.ts",
     "simulate:team": "node scripts/team-month.ts",
     "simulate:frequency": "node scripts/reply-frequency.ts",
     "test:roundtable": "node scripts/team-roundtable.ts",
