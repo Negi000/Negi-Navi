@@ -309,6 +309,9 @@ function chat() {
       .filter((s) => s.state === 'open' && !s.prepared)
       .map(sparkCard)
       .join('') +
+    (v.participant?.consultation ? card(`<strong>${esc(p.name)}からの相談</strong>
+      <p>Teams の「${esc(v.participant.remote)}」で、会議の案についてあなたの考えを聞きたいです。</p>
+      <div class="row">${btn('提案と異論を読む','ownerReview')}${btn('1時間後にする','ownerLater')}</div>`) : '') +
     (v.turns.length ? btn('このプロジェクトの会話履歴を消す', 'clear', '', 'danger') : '')
   );
 }
@@ -1225,6 +1228,8 @@ document.addEventListener('click', async (e) => {
       } finally { await show(); }
       return;
     }
+    if (op === 'ownerReview') return openMeetings(v.participant,call,v.participant.consultation.agendaId);
+    if (op === 'ownerLater') return await act('t2Meeting',{action:'later',epoch:v.participant.epoch,questionId:v.participant.consultation.questionId});
     if (op === 't2Meeting') return openMeetings(v.participant, call);
     if (op === 't1Space') return openSpace(v.participant, call);
     if (op === 't1Activity') {

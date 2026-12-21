@@ -2,6 +2,7 @@ const reasons = {
   decision: '決定',
   hold: '保留',
   stop: '停止',
+  owner_rejected: '本人が見送り',
   owner_required: '本人の判断待ち',
   no_response: '応答なし',
   timeout: '時間切れ',
@@ -29,7 +30,7 @@ function node(tag, text, style) {
   if (style) n.className = style;
   return n;
 }
-export function openMeetings({ remote, agent, epoch }, call) {
+export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
   const dialog = node('dialog', '', 'sharing');
   dialog.setAttribute('aria-label', '会議と議事録');
   const header = node('div', '', 'row');
@@ -103,7 +104,20 @@ export function openMeetings({ remote, agent, epoch }, call) {
       node('p', m.guests.map((g) => g.agent + '（' + answers[g.answer] + '）').join('　')),
       button('更新', () => minutes(agendaId)),
     );
-    if (m.note) body.append(node('h3', reasons[m.reason]), node('p', m.note, 'excerpt'));
+    if (m.note)
+      body.append(
+        node('h3', m.question ? '会議からの提案' : reasons[m.reason]),
+        node('p', m.note, 'excerpt'),
+      );
+    if (m.ownerReply)
+      body.append(
+        node('h3', m.ownerReply.choice === 'accept' ? '本人が賛成' : '本人が見送り'),
+        node(
+          'small',
+          '取次　' + m.ownerReply.agent + ' ／ ' + new Date(m.ownerReply.at).toLocaleString('ja-JP'),
+        ),
+        node('p', m.ownerReply.comment || '追記なし', 'excerpt'),
+      );
     if (!m.reason && m.answer === 'invited') {
       const reply = m.interested ? '参加' : '辞退';
       body.append(
@@ -125,6 +139,52 @@ export function openMeetings({ remote, agent, epoch }, call) {
     for (const [index, e] of m.entries.entries()) {
       body.append(node('small', `${index + 1}　${e.agent} ／ ${kinds[e.kind]}`));
       if (e.text) body.append(node('p', e.text, 'excerpt'));
+    }
+    if (m.canAnswer) {
+      const comment = node('input', '');
+      comment.placeholder = '会議に共有する補足（任意・600文字まで）';
+      comment.setAttribute('aria-label', comment.placeholder);
+      comment.maxLength = 600;
+      const reply = async (choice, label) => {
+        const text = comment.value.trim();
+        if (
+          !confirm(
+            [
+              remote + ' ／ ' + agent + ' ／ 第' + m.revision + '版',
+              m.goal,
+              m.note,
+              '本人の回答　' + label,
+              text,
+              '招待者に共有します。開発の実行は許可しません。',
+            ].join('\n'),
+          )
+        )
+          return;
+        const key = JSON.stringify([m.question.questionId, choice, text]);
+        if (!pending.has(key)) pending.set(key, crypto.randomUUID());
+        await request('owner', {
+          agendaId,
+          questionId: m.question.questionId,
+          revision: m.revision,
+          note: m.note,
+          choice,
+          comment: text,
+          confirm: true,
+          requestId: pending.get(key),
+        });
+        pending.delete(key);
+        await minutes(agendaId);
+      };
+      body.append(
+        node('h3', 'この案をどうしますか？'),
+        node(
+          'p',
+          '回答と補足は招待者に共有されます。個人情報や秘密を含めないでください。閉じると保留のままです。',
+        ),
+        comment,
+        button('賛成して回答', () => reply('accept', '賛成'), true),
+        button('見送りと回答', () => reply('reject', '見送り')),
+      );
     }
     if (
       !m.reason &&
@@ -155,5 +215,5 @@ export function openMeetings({ remote, agent, epoch }, call) {
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
-  run(() => list());
+  run(() => (initialAgenda ? minutes(initialAgenda) : list()));
 }

@@ -298,6 +298,57 @@ try {
     console.log(
       'T2 meeting participants continued while Navi was offline and minutes matched after restart.',
     );
+    const heldId = peer('submitAgenda', {
+      requestId: 'hold',
+      revision: 2,
+      goal: '色を変える',
+      later: '公開',
+      success: '読める',
+    }).agendaId;
+    const hold = (op: string, input: object) =>
+      JSON.parse(
+        team('dist/server/server/participants/meeting-admin.js', op, 'walk', heldId, JSON.stringify(input)),
+      );
+    hold('open', { agents: ['peer', 'navi'], turns: 4, seconds: 600, micros: 0 });
+    peer('meetingReply', { agendaId: heldId, requestId: 'owner-join', answer: 'joined' });
+    peer('meetingSpeak', { agendaId: heldId, requestId: 'owner-opinion', kind: 'opinion', text: '青で試す' });
+    const held = hold('close', { outcome: 'decision', note: '青で試す案でよいですか', ownerRelay: 'navi' });
+    const questionId = held.question.questionId;
+    await tick();
+    assert.equal((await view()).consultation.questionId, questionId);
+    await meetings('later', { questionId });
+    await shutdown();
+    await boot();
+    assert.equal((await view()).consultation, undefined);
+    await tick(61);
+    assert.equal((await view()).consultation.agendaId, heldId);
+    const owner = {
+      agendaId: heldId,
+      questionId,
+      note: held.note,
+      revision: 2,
+      requestId: 'reply-owner',
+      confirm: true,
+      choice: 'accept',
+      comment: 'まず試作だけ',
+    };
+    await meetings('owner', { ...owner, confirm: false }, 400);
+    await meetings('owner', { ...owner, note: '変更' }, 400);
+    await meetings('owner', { ...owner, comment: '秘密' }, 400);
+    drop = 'meetingOwnerReply';
+    await meetings('owner', owner, 400);
+    await shutdown();
+    await boot();
+    assert.equal((await view()).consultation, undefined);
+    const answered = await meetings('minutes', { agendaId: heldId });
+    assert.equal(answered.reason, 'decision');
+    assert.equal(answered.ownerReply.comment, owner.comment);
+    assert.equal(answered.entries.length, 1);
+    await meetings('owner', { ...owner, choice: 'reject' }, 400);
+    console.log('Owner review, snooze, consent, restart and lost reply passed.');
+    now -= 62 * 60000;
+    await shutdown();
+    await boot();
   }
   await api('focus', { minutes: 20 });
   await tick();

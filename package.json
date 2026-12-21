@@ -7,6 +7,7 @@
     "node": ">=24.14.0"
   },
   "scripts": {
+    "trial:openai": "node --use-env-proxy scripts/openai-trial.ts",
     "test:t1": "node scripts/participant-e2e.ts",
     "simulate:team": "node scripts/team-month.ts",
     "test:roundtable": "node scripts/team-roundtable.ts",

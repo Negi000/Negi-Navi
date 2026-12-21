@@ -1,3 +1,4 @@
+import { boundaries } from './deliberation.ts';
 import { teamMeeting } from './team-meeting.ts';
 import {agenda,agendaSchema} from './team-agenda.ts';
 import { teamModel } from './team-model.ts';
@@ -23,6 +24,8 @@ type Config = {
 type State = 'invited' | 'active' | 'away' | 'declined';
 type Status = {
   meetingVersion?: number;
+  ownerReplyVersion?: number;
+  ownerQuestion?: {agendaId:string;questionId:string};
   meetingInvites?: number;
   agendaVersion?: number;
   state: State;
@@ -100,6 +103,7 @@ export class Participant {
     }
     n.db.exec(`
   ${agendaSchema}
+  CREATE TABLE IF NOT EXISTS t2Later(binding TEXT PRIMARY KEY,questionId TEXT,untilAt INTEGER);
   CREATE TABLE IF NOT EXISTS t1Settings(binding TEXT PRIMARY KEY,mode TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS t1Inbox(binding TEXT, event TEXT, seq INTEGER, topic TEXT, actor TEXT, body TEXT, at INTEGER, PRIMARY KEY(binding,event), UNIQUE(binding,seq));
   CREATE TABLE IF NOT EXISTS t1Out(binding TEXT,event TEXT,kind TEXT,digest TEXT,request TEXT,sent INTEGER DEFAULT 0,PRIMARY KEY(binding,event,kind));
@@ -134,7 +138,8 @@ export class Participant {
                   : '自律返信の権限・チャンネル・対応版を確認してください。',
       );
     }
-    if (op.startsWith('meeting') && r.status===409) throw new InputError('会議の状況が変わりました。議事録を再確認してください。');
+    if (op.startsWith('meeting') && r.status === 409)
+      throw new InputError('会議の状況が変わりました。議事録を再確認してください。');
     if (r.status === 401 || r.status === 403) throw new Denied();
     if (r.status === 400 || r.status === 404) throw new Incompatible();
     if (!r.ok) throw new Error();
@@ -193,7 +198,7 @@ export class Participant {
     const v = await this.call(op, { requestId: randomUUID() });
     valid(v.state === (op === 'away' ? 'away' : op === 'decline' ? 'declined' : 'active'));
     s.state = v.state;
-    if (op === 'accept') await this.identify(); // server excludes history prior to joining
+    if (op === 'accept' || (op === 'resume' && s.ownerReplyVersion === 1)) await this.identify();
   }
   private async receive(s: Status) {
     const page = await this.call('pull');
@@ -256,6 +261,32 @@ export class Participant {
     valid(ack.cursor === page.through);
     s.cursor = page.through;
   }
+  private consultation(s?: Status) {
+    const q = s?.ownerQuestion;
+    if (
+      !q ||
+      !id(q.agendaId) ||
+      !id(q.questionId) ||
+      s?.ownerReplyVersion !== 1 ||
+      this.error ||
+      this.mode !== 'auto' ||
+      s.state !== 'active' ||
+      s.access !== 'speak' ||
+      boundaries(this.n, this.project).dayStop ||
+      !this.decide().join
+    )
+      return;
+    if (
+      this.n.row(
+        'SELECT 1 FROM t2Later WHERE binding=? AND questionId=? AND untilAt>?',
+        this.binding,
+        q.questionId,
+        this.n.now(),
+      )
+    )
+      return;
+    return { questionId: q.questionId, agendaId: q.agendaId };
+  }
   view() {
     const s = this.status;
     const items =
@@ -277,10 +308,16 @@ export class Participant {
       epoch: s?.epoch,
       access: s?.access,
       mode: this.mode,
-      meetingVersion:s?.meetingVersion,
-      meetingInvites:s?.meetingInvites,
+      consultation: this.consultation(s),
+      meetingVersion: s?.meetingVersion,
+      meetingInvites: s?.meetingInvites,
       agendaVersion: s?.agendaVersion,
-      agendas: s ? this.n.rows('SELECT draft,plan,revision,submissionId,agendaId,state,reason FROM t2Submissions WHERE binding=? ORDER BY rowid DESC',this.binding) : [],
+      agendas: s
+        ? this.n.rows(
+            'SELECT draft,plan,revision,submissionId,agendaId,state,reason FROM t2Submissions WHERE binding=? ORDER BY rowid DESC',
+            this.binding,
+          )
+        : [],
       activity: this.activity?.view(),
       reason: this.error || this.reason,
       offline: !!this.error,
@@ -347,26 +384,45 @@ export class Participant {
           s.state === 'active' &&
           this.mode === 'auto' &&
           this.decide().join;
+        if (a.action === 'later') {
+          const q = this.consultation(s);
+          check(q && q.questionId === a.questionId);
+          this.n.run(
+            'INSERT OR REPLACE INTO t2Later VALUES(?,?,?)',
+            this.binding,
+            q.questionId,
+            this.n.now() + 3600000,
+          );
+          return '1時間後以降にまた相談します。';
+        }
         try {
-          return await teamMeeting(
+          const result = await teamMeeting(
             a,
             available,
             (id) =>
               !!this.n.row('SELECT 1 FROM t2Submissions WHERE binding=? AND agendaId=?', this.binding, id),
             (op, fields) => this.call(op, fields),
+            s.ownerReplyVersion === 1 ? this.c.agent : undefined,
           );
+          if (a.action === 'owner' && s.ownerQuestion?.questionId === a.questionId) delete s.ownerQuestion;
+          return result;
         } catch (e) {
           if (e instanceof Incompatible) throw new InputError('Teams の会議と招待を確認してください。');
           throw e;
         }
       }
       if (a.op === 't2Agenda') {
-        check(s.agendaVersion===1,'この Teams は議題受付に未対応です。');
-        check(s.access==='speak' && s.state==='active' && this.mode==='auto' && this.decide().join,'発言権限と参加状態を確認してください。');
+        check(s.agendaVersion === 1, 'この Teams は議題受付に未対応です。');
+        check(
+          s.access === 'speak' && s.state === 'active' && this.mode === 'auto' && this.decide().join,
+          '発言権限と参加状態を確認してください。',
+        );
         try {
-          return await agenda(this.n,this.project,this.c.remote,this.binding,a,(op,fields)=>this.call(op,fields));
-        } catch(e) {
-          if(e instanceof Incompatible) throw new InputError('Teams の対応版と議題の受付を確認できません。');
+          return await agenda(this.n, this.project, this.c.remote, this.binding, a, (op, fields) =>
+            this.call(op, fields),
+          );
+        } catch (e) {
+          if (e instanceof Incompatible) throw new InputError('Teams の対応版と議題の受付を確認できません。');
           throw e;
         }
       }
@@ -416,7 +472,8 @@ export class Participant {
       this.error = '';
       this.failures = 0;
       // No membership heartbeat is needed after declining. A new credential needs a restart.
-      if (a?.op !== 't1Space' && a?.op !== 't2Meeting') this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
+      if (a?.op !== 't1Space' && a?.op !== 't2Meeting')
+        this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
       return msg;
     } catch (e) {
       if (e instanceof Denied || e instanceof Incompatible) {
@@ -434,7 +491,8 @@ export class Participant {
         this.error = 'Teamsとの通信を確認できません。個人の会話は続けられます。';
         this.due = this.n.now() + Math.min(300000, 5000 * 2 ** this.failures++);
       }
-      if (a?.op === 't2Meeting' || a?.op === 't1Space' || a?.op === 't2Agenda') throw new InputError(this.error + ' 操作結果は未確認です。');
+      if (a?.op === 't2Meeting' || a?.op === 't1Space' || a?.op === 't2Agenda')
+        throw new InputError(this.error + ' 操作結果は未確認です。');
       return this.error + (a?.op === 't1Opinion' ? ' 送信は未確認です。' : '');
     }
   }

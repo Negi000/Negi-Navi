@@ -1,3 +1,4 @@
+import { safeExcerpt } from './ideas.ts';
 import { check, number, str } from './domain.ts';
 import { perspective } from './participation.ts';
 
@@ -7,6 +8,7 @@ export async function teamMeeting(
   available: () => boolean,
   submitted: (agendaId: string) => boolean,
   call: (op: string, fields: Record<string, unknown>) => Promise<any>,
+  relay?: string,
 ) {
   check(available(), '離席中は会議を開けません。');
   if (a.action === 'list') {
@@ -32,7 +34,35 @@ export async function teamMeeting(
   check(m?.agendaId === agendaId && Array.isArray(m.entries) && Array.isArray(m.guests));
   const suggestion = perspective(str(m.goal, 600));
   const interested = submitted(agendaId) || !!suggestion;
-  if (a.action === 'minutes') return { ...m, suggestion, interested };
+  const canAnswer =
+    !!relay && m.reason === 'owner_required' && id(m.question?.questionId) && m.question.relay === relay;
+  if (a.action === 'minutes') return { ...m, suggestion, interested, canAnswer };
+  if (a.action === 'owner') {
+    check(
+      canAnswer && a.questionId === m.question.questionId && a.revision === m.revision && a.note === m.note,
+      '保留内容が変わりました。議事録を確認してください。',
+    );
+    check(a.confirm === true && available() && id(a.requestId) && ['accept', 'reject'].includes(a.choice));
+    const comment = a.comment === '' || a.comment === undefined ? undefined : str(a.comment, 600);
+    check(
+      !comment || (safeExcerpt(comment) && !/[\p{Cf}\p{Cc}]/u.test(comment)),
+      '個人情報や秘密、改行を除いてください。',
+    );
+    const reply = await call('meetingOwnerReply', {
+      agendaId,
+      requestId: a.requestId,
+      questionId: a.questionId,
+      choice: a.choice,
+      comment,
+    });
+    check(
+      reply.agendaId === agendaId &&
+        reply.questionId === a.questionId &&
+        reply.reason === (a.choice === 'accept' ? 'decision' : 'owner_rejected'),
+      '回答を照合できません。議事録を再確認してください。',
+    );
+    return reply.reason;
+  }
   check(
     a.confirm === true && id(a.requestId) && available() && !m.reason,
     '会議の状態と参加設定を確認してください。',
