@@ -1,0 +1,102 @@
+{
+  "basic": {
+    "gpt-6.2-sol/low": {
+      "tasks": 12,
+      "first": 12,
+      "passed": 12,
+      "calls": 12,
+      "input": 762,
+      "output": 430,
+      "micros": 6208,
+      "microsPerTask": 517.3333333333334,
+      "microsPerPass": 517.3333333333334,
+      "medianMs": 1716
+    },
+    "gpt-6.2-sol/medium": {
+      "tasks": 12,
+      "first": 12,
+      "passed": 12,
+      "calls": 12,
+      "input": 762,
+      "output": 1976,
+      "micros": 21668,
+      "microsPerTask": 1805.6666666666667,
+      "microsPerPass": 1805.6666666666667,
+      "medianMs": 3926
+    },
+    "gpt-6.2-astra/medium": {
+      "tasks": 12,
+      "first": 12,
+      "passed": 12,
+      "calls": 12,
+      "input": 762,
+      "output": 1243,
+      "micros": 57340,
+      "microsPerTask": 4778.333333333333,
+      "microsPerPass": 4778.333333333333,
+      "medianMs": 3192
+    },
+    "gpt-6.3-astra/medium": {
+      "tasks": 12,
+      "first": 12,
+      "passed": 12,
+      "calls": 12,
+      "input": 762,
+      "output": 910,
+      "micros": 44020,
+      "microsPerTask": 3668.3333333333335,
+      "microsPerPass": 3668.3333333333335,
+      "medianMs": 3230.5
+    }
+  },
+  "nested": {
+    "gpt-6.2-sol/low": {
+      "tasks": 8,
+      "first": 8,
+      "passed": 8,
+      "calls": 8,
+      "input": 754,
+      "output": 660,
+      "micros": 8488,
+      "microsPerTask": 1061,
+      "microsPerPass": 1061,
+      "medianMs": 2356
+    },
+    "gpt-6.2-sol/medium": {
+      "tasks": 8,
+      "first": 8,
+      "passed": 8,
+      "calls": 8,
+      "input": 754,
+      "output": 2605,
+      "micros": 27938,
+      "microsPerTask": 3492.25,
+      "microsPerPass": 3492.25,
+      "medianMs": 6337
+    },
+    "gpt-6.2-astra/medium": {
+      "tasks": 8,
+      "first": 8,
+      "passed": 8,
+      "calls": 8,
+      "input": 754,
+      "output": 1230,
+      "micros": 56740,
+      "microsPerTask": 7092.5,
+      "microsPerPass": 7092.5,
+      "medianMs": 4422
+    },
+    "gpt-6.3-astra/medium": {
+      "tasks": 8,
+      "first": 8,
+      "passed": 8,
+      "calls": 8,
+      "input": 754,
+      "output": 1037,
+      "micros": 49020,
+      "microsPerTask": 6127.5,
+      "microsPerPass": 6127.5,
+      "medianMs": 4566.5
+    }
+  }
+}
