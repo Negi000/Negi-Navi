@@ -58,7 +58,9 @@ function candidate(
     if (model) {
       const prompt = teamPrompt(n, project, agent, m.text);
       if (!prompt) continue;
-      const signature = hash(JSON.stringify(prompt));
+      // Ignore cosmetic edits for deduplication, never rewrite the provider input.
+      const input = prompt.input.replace(/[?？!！。]+$/u, '').trimEnd() || prompt.input;
+      const signature = hash(JSON.stringify({ ...prompt, input }));
       if (skip.has(signature)) repeated = true;
       else return { thread: m.seq, signature, prompt };
       continue;

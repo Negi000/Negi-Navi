@@ -8,8 +8,11 @@
   },
   "scripts": {
     "trial:openai": "node --use-env-proxy scripts/openai-trial.ts",
+    "bench:openai": "node --use-env-proxy scripts/openai-benchmark.ts",
+    "bench:space": "node --use-env-proxy scripts/openai-space.ts",
     "test:t1": "node scripts/participant-e2e.ts",
     "simulate:team": "node scripts/team-month.ts",
+    "simulate:frequency": "node scripts/reply-frequency.ts",
     "test:roundtable": "node scripts/team-roundtable.ts",
     "test:teams": "node scripts/teams-roundtrip.ts",
     "start": "node src/server.ts",

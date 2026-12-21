@@ -1,6 +1,6 @@
 // No personal database, participant tokens, tools, or message delivery.
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { writeFileSync } from 'node:fs';
+import { ValidationBudget, stateDir } from './validation-budget.ts';
 import { join } from 'node:path';
 import { Navi } from '../src/core.ts';
 import { infer, teamModel, teamPrompt, terms } from '../src/team-model.ts';
@@ -30,19 +30,27 @@ try {
   const { name, run } = terms(model);
   console.log(JSON.stringify({ model: name, live, estimatedMaxMicros: run, limit, input: prompt.input }));
   if (live) {
-    const dir = join(homedir(), '.local', 'state', 'negi-navi');
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    // Claim the one authorized attempt before any network I/O, including failures.
-    writeFileSync(join(dir, 'openai-trial-1.started'), new Date().toISOString(), { flag: 'wx', mode: 0o600 });
-    const answer = await infer(
-      model,
-      prompt,
-      AbortSignal.timeout(45000),
-      (input, output, estimatedMicros) => {
-        console.log(JSON.stringify({ input, output, estimatedMicros }));
-      },
-    );
-    console.log(JSON.stringify({ reply: answer ?? null }));
+    const budget = new ValidationBudget();
+    try {
+      const id = budget.reserve(name, run, 'trial');
+      // Claim the one authorized attempt before any network I/O, including failures.
+      writeFileSync(join(stateDir, 'openai-trial-1.started'), new Date().toISOString(), {
+        flag: 'wx',
+        mode: 0o600,
+      });
+      const answer = await infer(
+        model,
+        prompt,
+        AbortSignal.timeout(45000),
+        (input, output, estimatedMicros) => {
+          budget.settle(id, estimatedMicros);
+          console.log(JSON.stringify({ input, output, estimatedMicros }));
+        },
+      );
+      console.log(JSON.stringify({ reply: answer ?? null }));
+    } finally {
+      budget.close();
+    }
   }
 } finally {
   n.close();

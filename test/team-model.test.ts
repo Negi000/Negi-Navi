@@ -128,6 +128,8 @@ test('reserve first, bill reported usage separately, no duplicate provider call 
   await f.tick(question, 2, f.boot());
   assert.equal(calls, 1);
   await f.tick(question + '！', 3, f.boot());
+  assert.equal(calls, 1);
+  await f.tick('@navi #AI 帰り道に何を選ぶ？', 4, f.boot());
   assert.equal(calls, 2);
   assert.equal(f.sent.at(-1).text, undefined);
 });

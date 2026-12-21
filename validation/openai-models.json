@@ -1,0 +1,339 @@
+{
+  "currency": "micro USD",
+  "zone": "Asia/Tokyo",
+  "models": {
+    "gpt-4.1": {
+      "before": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 10,
+        "medianMs": 1324.5,
+        "input": 3496,
+        "output": 806,
+        "micros": 13440
+      },
+      "after": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 10,
+        "medianMs": 1315.0,
+        "input": 5080,
+        "output": 808,
+        "micros": 16624
+      }
+    },
+    "gpt-4.1-mini": {
+      "before": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 10,
+        "medianMs": 1760.5,
+        "input": 3496,
+        "output": 953,
+        "micros": 2930
+      },
+      "after": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 10,
+        "medianMs": 1639.0,
+        "input": 5080,
+        "output": 881,
+        "micros": 3449
+      }
+    },
+    "gpt-5.4": {
+      "before": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 11,
+        "medianMs": 2068.0,
+        "input": 3480,
+        "output": 906,
+        "micros": 22294
+      },
+      "after": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 12,
+        "medianMs": 2145.0,
+        "input": 5064,
+        "output": 931,
+        "micros": 26629
+      }
+    },
+    "gpt-5.4-mini": {
+      "before": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 10,
+        "medianMs": 1139.0,
+        "input": 3480,
+        "output": 847,
+        "micros": 6428
+      },
+      "after": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 11,
+        "medianMs": 1228.5,
+        "input": 5064,
+        "output": 950,
+        "micros": 8079
+      }
+    },
+    "gpt-5.4-nano": {
+      "before": {
+        "attempts": 16,
+        "accepted": 15,
+        "errors": 0,
+        "keywordPairs": 12,
+        "medianMs": 1090.0,
+        "input": 3480,
+        "output": 956,
+        "micros": 1896
+      },
+      "after": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 13,
+        "medianMs": 1122.0,
+        "input": 5064,
+        "output": 1032,
+        "micros": 2309
+      }
+    },
+    "gpt-5.5": {
+      "before": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 13,
+        "medianMs": 2187.5,
+        "input": 3480,
+        "output": 1518,
+        "micros": 62940
+      },
+      "after": {
+        "attempts": 16,
+        "accepted": 16,
+        "errors": 0,
+        "keywordPairs": 15,
+        "medianMs": 2569.5,
+        "input": 5064,
+        "output": 1644,
+        "micros": 74640
+      }
+    }
+  },
+  "frequency": {
+    "before": [
+      {
+        "limit": 1,
+        "roots": 240,
+        "calls": 30,
+        "posted": 30,
+        "unique": 30,
+        "punctuation": 0,
+        "noReply": 0,
+        "focus": 0,
+        "quiet": 0,
+        "capped": 150,
+        "mean": 1,
+        "max": 1
+      },
+      {
+        "limit": 3,
+        "roots": 240,
+        "calls": 90,
+        "posted": 60,
+        "unique": 60,
+        "punctuation": 30,
+        "noReply": 0,
+        "focus": 0,
+        "quiet": 0,
+        "capped": 89,
+        "mean": 2,
+        "max": 2
+      },
+      {
+        "limit": 5,
+        "roots": 240,
+        "calls": 150,
+        "posted": 120,
+        "unique": 120,
+        "punctuation": 30,
+        "noReply": 0,
+        "focus": 0,
+        "quiet": 0,
+        "capped": 29,
+        "mean": 4,
+        "max": 4
+      }
+    ],
+    "after": [
+      {
+        "limit": 1,
+        "roots": 240,
+        "calls": 30,
+        "posted": 30,
+        "unique": 30,
+        "punctuation": 0,
+        "noReply": 0,
+        "focus": 0,
+        "quiet": 0,
+        "capped": 150,
+        "mean": 1,
+        "max": 1
+      },
+      {
+        "limit": 3,
+        "roots": 240,
+        "calls": 90,
+        "posted": 90,
+        "unique": 90,
+        "punctuation": 0,
+        "noReply": 0,
+        "focus": 0,
+        "quiet": 0,
+        "capped": 88,
+        "mean": 3,
+        "max": 3
+      },
+      {
+        "limit": 5,
+        "roots": 240,
+        "calls": 120,
+        "posted": 120,
+        "unique": 120,
+        "punctuation": 0,
+        "noReply": 0,
+        "focus": 0,
+        "quiet": 0,
+        "capped": 0,
+        "mean": 4,
+        "max": 4
+      }
+    ]
+  },
+  "local": {
+    "days": 30,
+    "roots": 286,
+    "posts": 26,
+    "reserved": 26,
+    "counts": {
+      "skip": 116,
+      "away": 60,
+      "posted": 26,
+      "repeat": 72,
+      "limit": 6,
+      "stop": 6
+    },
+    "restarts": 4,
+    "distinct": 7,
+    "perDay": [
+      1,
+      2,
+      3,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      1,
+      2,
+      0,
+      0,
+      1,
+      0,
+      1,
+      2,
+      0,
+      1,
+      2,
+      0,
+      0,
+      0,
+      1,
+      1,
+      1,
+      0,
+      1,
+      3
+    ]
+  },
+  "space": {
+    "model": "gpt-5.4-nano",
+    "cases": [
+      {
+        "kind": "ordinary",
+        "requests": 0,
+        "replies": 0,
+        "reason": "今は聞き役です。返信したい新しい話題を待っています。"
+      },
+      {
+        "kind": "noReply",
+        "requests": 0,
+        "replies": 0,
+        "reason": "今は聞き役です。返信したい新しい話題を待っています。"
+      },
+      {
+        "kind": "first",
+        "requests": 1,
+        "replies": 1,
+        "reason": "関心のある話題に返信しました。"
+      },
+      {
+        "kind": "punctuation",
+        "requests": 0,
+        "replies": 0,
+        "reason": "この一週間に同じ内容を扱ったので、今回は聞き役です。"
+      },
+      {
+        "kind": "second",
+        "requests": 1,
+        "replies": 1,
+        "reason": "関心のある話題に返信しました。"
+      },
+      {
+        "kind": "focus",
+        "requests": 0,
+        "replies": 0,
+        "reason": "今は返信を見送ります。"
+      },
+      {
+        "kind": "third",
+        "requests": 1,
+        "replies": 1,
+        "reason": "関心のある話題に返信しました。"
+      },
+      {
+        "kind": "cap",
+        "requests": 0,
+        "replies": 0,
+        "reason": "ナビの24時間の活動枠を使い切りました。"
+      }
+    ],
+    "usage": {
+      "reserved": 3900,
+      "estimated": 484,
+      "unknown": 0,
+      "input": 936,
+      "output": 236,
+      "overrun": 0
+    }
+  },
+  "calls": 195,
+  "totalMicros": 242142
+}
