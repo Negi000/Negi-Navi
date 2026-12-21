@@ -881,10 +881,18 @@ function participantPanel() {
   }
   if (!x.offline && x.state === 'active' && x.mode === 'auto')
     controls += btn('チャットスペースを開く', 't1Space');
+  const a = x.activity;
+  if (a && x.epoch && x.access === 'speak') {
+    controls += `<p>自律返信　${a.enabled ? '許可中' : '停止中'} ／ ${esc(a.channel)} ／ 直近24時間で ${a.used} / ${a.limit} 枠</p>`;
+    if (a.enabled) {
+      controls += btn('自律返信を停止', 't1Activity', 'off');
+      controls += `<p class="dim">${esc(writable ? a.reason : '参加中のみ返信します。')}</p>`;
+    } else if (writable) controls += btn('自律返信を許可', 't1Activity', 'on');
+  }
   return card(`<small>Negi-Teams　${esc(x.remote)} ／ ${esc(x.agent)}</small>
  <h3>${esc(x.offline ? '接続を確認' : labels[x.state] || '接続中')}　${x.access ? badge(x.access === 'speak' ? '発言可' : '閲覧のみ') : ''}</h3>
  <p>${esc(x.reason)}</p>${controls}
- <p class="dim">参加するとチームに在席状況が伝わります。発言は送信前に確認します。</p>
+ <p class="dim">参加するとチームに在席状況が伝わります。手動の発言は送信前に確認します。</p>
  ${x.items
    .map((e) => {
      const mine = e.actor === x.agent;
@@ -1167,6 +1175,12 @@ document.addEventListener('click', async (e) => {
   try {
     if (op === 'sharing') return sharing(+id);
     if (op === 't1Space') return openSpace(v.participant, call);
+    if (op === 't1Activity') {
+      const { epoch, remote, activity: { channel, limit } } = v.participant;
+      const enabled = id === 'on';
+      if (enabled && !confirm(`${remote} の ${channel} で、最近の関心に合う投稿やナビ宛ての投稿に、個別確認なしで返信します。無課金で24時間に最大${limit}回です。許可しますか？`)) return;
+      return await act(op, { epoch, channel, limit, enabled, confirm: enabled });
+    }
     if (op === 't1Mode') {
       if (id === 'decline' && !confirm('辞退後は新しい招待が必要です。辞退しますか？')) return;
       return await act(op, { epoch: v.participant.epoch, mode: id });

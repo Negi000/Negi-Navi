@@ -147,8 +147,18 @@ test('manual space is opt-in, read-only grants cannot post and older servers lea
     if (r.op === 'accept') state = 'active';
     if (r.op === 'history') return Response.json({ error: 'invalid_v1_request' }, { status: 400 });
     return Response.json({
-      version: 1, project: 'walk', agent: 'navi', op: r.op, epoch: 'one', requestId: r.requestId,
-      state, access: 'read', expiresAt: 9999999999999, cursor: 0, events: [], through: 0,
+      version: 1,
+      project: 'walk',
+      agent: 'navi',
+      op: r.op,
+      epoch: 'one',
+      requestId: r.requestId,
+      state,
+      access: 'read',
+      expiresAt: 9999999999999,
+      cursor: 0,
+      events: [],
+      through: 0,
     });
   });
   await p.tick();
@@ -164,7 +174,164 @@ test('manual space is opt-in, read-only grants cannot post and older servers lea
   advance(1);
   await p.tick();
   assert.equal(calls.at(-1), 'pull');
-  assert.equal(calls.filter(op => op === 'history').length, 1);
+  assert.equal(calls.filter((op) => op === 'history').length, 1);
   assert.equal(p.view().offline, false);
   await p.close();
+});
+
+function autonomous(t: TestContext, limit = 2) {
+  const f = fixture(t);
+  const activity = { token: 'z'.repeat(43), channel: 'ideas', limit };
+  const calls: any[] = [];
+  const epoch = 'e1';
+  let hook = async (_r: any) => {};
+  let text = '@navi 通知について';
+  let seq = 1;
+  let at = 0;
+  let blocked = false;
+  const p = new Participant(f.n, { ...config, activity }, async (_, init) => {
+    const r = JSON.parse(String(init?.body));
+    const auto = ['activityFeed', 'reserveActivity', 'finishActivity'].includes(r.op);
+    assert.equal(
+      new Headers(init?.headers).get('authorization'),
+      'Bearer ' + (auto ? activity.token : config.token),
+    );
+    calls.push(r);
+    await hook(r);
+    if (blocked && r.op === 'reserveActivity')
+      return Response.json({ version: 1, error: 'activity_budget' }, { status: 409 });
+    return Response.json({
+      ...r,
+      epoch,
+      agent: 'navi',
+      state: r.op === 'finishActivity' ? (r.text ? 'posted' : 'silent') : r.op === 'away' ? 'away' : 'active',
+      access: 'speak',
+      cursor: 0,
+      expiresAt: 9999999999999,
+      events: [],
+      through: 0,
+      messages: [{ actor: 'peer', at, seq, text }],
+      ticket: 'demo',
+      deadline: Date.now() + 60000,
+      runMicros: 0,
+    });
+  });
+  const tick = async () => {
+    f.advance(1);
+    await p.tick();
+  };
+  const consent = { op: 't1Activity', epoch, channel: 'ideas', limit, enabled: true, confirm: true };
+  const start = async () => {
+    await p.tick();
+    await p.command({ op: 't1Mode', mode: 'auto', epoch });
+    await tick();
+    assert(!calls.some((x) => x.op === 'activityFeed'));
+    await p.command(consent);
+    await new Promise((resolve) => setTimeout(resolve, 4));
+    at = Date.now();
+  };
+  return {
+    ...f,
+    p,
+    start,
+    tick,
+    consent,
+    calls,
+    finishes: () => calls.filter((x) => x.op === 'finishActivity'),
+    post: (s: string) => {
+      text = s;
+      seq++;
+      at = Date.now();
+    },
+    block: (b: boolean) => (blocked = b),
+    onReserve: (fn: () => Promise<void>) =>
+      (hook = async (r) => {
+        if (r.op === 'reserveActivity') await fn();
+      }),
+  };
+}
+test('interest selects a public suggestion, never exports private text or reacts to unrelated posts', async (t) => {
+  const { n, start, tick, post, finishes, p, advance } = autonomous(t);
+  await n.chat(project, '私専用の歩数表示が動かない');
+  advance(62);
+  await start();
+  for (const s of ['画面の色をどうしよう', '@navi 作業を始めて', '@navi 歩数のオフレコ']) {
+    post(s);
+    await tick();
+  }
+  assert.equal(p.view().activity?.used, 0);
+  post('歩数表示の案を募集');
+  await tick();
+  assert.equal(finishes().length, 1);
+  assert.equal(finishes()[0].text, perspective('歩数'));
+  assert(!JSON.stringify(finishes()).includes('私専用'));
+  assert(!JSON.stringify(p.view()).includes('z'.repeat(43)));
+});
+test('focus or local stop after reservation closes the ticket without speech', async (t) => {
+  for (const focus of [true, false]) {
+    const { n, p, start, tick, onReserve, finishes, consent } = autonomous(t);
+    await start();
+    onReserve(async () => {
+      if (focus) n.command(project, { op: 'focus', minutes: 30 });
+      else await p.command({ ...consent, enabled: false });
+    });
+    await tick();
+    assert.equal(finishes().length, 1);
+    assert.equal(finishes()[0].text, undefined);
+    assert.equal(p.view().activity?.used, 1);
+    await tick();
+    assert.equal(finishes().length, 1);
+  }
+});
+test('shared refusal releases the local slot, lost reservation consumes it and blocks repeat', async (t) => {
+  const { p, start, tick, onReserve, block, post, finishes, calls } = autonomous(t, 1);
+  await start();
+  block(true);
+  await tick();
+  assert.equal(p.view().activity?.used, 0);
+  assert.match(p.view().activity!.reason, /予算/);
+  block(false);
+  onReserve(async () => {
+    throw Error('lost');
+  });
+  await tick();
+  assert.equal(p.view().activity?.used, 1);
+  assert.equal(p.view().offline, false);
+  post('@navi 画面の色は？');
+  await tick();
+  assert.equal(calls.filter((x) => x.op === 'reserveActivity').length, 2);
+  assert.equal(finishes().length, 0);
+});
+test('active conversation remains present without reading the autonomous feed', async (t) => {
+  const { n, start, tick, calls, advance } = autonomous(t);
+  await start();
+  await n.chat(project, 'おはよう');
+  await tick();
+  assert(!calls.some((x) => x.op === 'activityFeed'));
+  advance(16);
+  await tick();
+  assert.equal(calls.find((x) => x.op === 'reserveActivity')?.freeOnly, true);
+  assert.equal(calls.find((x) => x.op === 'finishActivity')?.text, perspective('通知'));
+  assert(!calls.some((x) => x.op === 'post' || x.op === 'opinion'));
+});
+test('local consent is scoped, stopping excludes backlog and rolling limit expires', async (t) => {
+  const { start, p, post, finishes, consent, tick, advance } = autonomous(t, 1);
+  await start();
+  await tick();
+  assert.equal(finishes().length, 1);
+  assert.match(p.view().activity!.reason, /返信しました/);
+  post('@navi 色は？');
+  await tick();
+  assert.equal(finishes().length, 1);
+  await p.command({ ...consent, enabled: false });
+  await assert.rejects(async () => p.command({ ...consent, channel: 'general' }));
+  await assert.rejects(async () => p.command({ ...consent, limit: 3 }));
+  await p.command(consent);
+  advance(1440);
+  await tick();
+  assert.equal(p.view().activity?.used, 0);
+  assert.equal(finishes().length, 1);
+  post('@navi 色は？');
+  await tick();
+  assert.equal(finishes().length, 2);
 });

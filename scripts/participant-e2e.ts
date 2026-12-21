@@ -79,11 +79,12 @@ let n: Navi,
   drop = '',
   calls = 0;
 const key = (file: string) => readFileSync(join(folder, file), 'utf8').trim();
-async function boot(file = 'navi') {
+async function boot(file = 'navi', autonomous = false) {
   n = new Navi(join(folder, 'navi.sqlite'), () => now);
   p = new Participant(
     n,
-    { project, remote: 'walk', agent: 'navi', port, token: key(file) },
+    { project, remote: 'walk', agent: 'navi', port, token: key(file),
+      activity: autonomous ? {channel:'ideas',limit:2,token:key('navi-auto')} : undefined },
     async (url, init) => {
       calls++;
       const op = JSON.parse(String(init?.body)).op;
@@ -189,6 +190,32 @@ try {
     assert.equal(automated.messages[0].automatic, true);
     assert.equal(automated.messages[0].actor, 'peer');
     activity('stop');
+    activity('grant', 'navi', 'navi-auto');
+    activity('enable', JSON.stringify({ channel: 'ideas', dailyRuns: 6, agentRuns: 3,
+      dailyMicros: 0, runMicros: 0, cooldownSeconds: 30, threadLimit: 1 }));
+    await shutdown();
+    await boot('navi', true);
+    const consent = { epoch, enabled: true, channel: 'ideas', limit: 2 };
+    await api('t1Activity', consent, 400);
+    await api('t1Activity', { ...consent, confirm: true });
+    const question = peer('post', { requestId: 'auto1', channel: 'ideas', text: '@navi 通知についてどう思う？' });
+    drop = 'finishActivity';
+    await tick();
+    const replies = () => peer('history', { channel: 'ideas', thread: question.seq }).messages;
+    assert.equal(replies().length, 1);
+    assert.equal(replies()[0].automatic, 1);
+    assert.equal(replies()[0].actor, 'navi');
+    assert.match(replies()[0].text, /集中/);
+    assert.equal((await view()).offline,false);
+    await shutdown();
+    await boot('navi', true);
+    assert.equal((await view()).activity.used,1);
+    assert.equal(replies().length,1);
+    activity('stop');
+    await tick();
+    assert.match((await view()).activity.reason,/停止/);
+    await api('t1Activity', { epoch, enabled: false });
+    console.log('Navi scoped reply, lost result, restart and project stop passed.');
     console.log('Navi manual space, reactions, consent, restart and lost receipt passed.');
   }
   await api('focus', { minutes: 20 });

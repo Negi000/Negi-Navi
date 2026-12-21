@@ -1,3 +1,4 @@
+import { TeamActivity, ActivityRejected, type ActivityConfig } from './team-activity.ts';
 import { teamSpace } from './team-space.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -8,7 +9,14 @@ import { privateTurn } from './learning.ts';
 
 const id = (s: unknown): s is string => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(s);
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
-type Config = { project: string; remote: string; agent: string; port: number; token: string };
+type Config = {
+  project: string;
+  remote: string;
+  agent: string;
+  port: number;
+  token: string;
+  activity?: ActivityConfig;
+};
 type State = 'invited' | 'active' | 'away' | 'declined';
 type Status = { state: State; epoch: string; access: 'read' | 'speak'; cursor: number; expiresAt: number };
 class Denied extends Error {}
@@ -18,8 +26,21 @@ function valid(test: unknown): asserts test {
 }
 export function fromEnv(n: Navi, env: NodeJS.ProcessEnv) {
   if (!env.NAVI_T1_TOKEN_FILE) return;
+  let activity: ActivityConfig | undefined;
+  if (env.NAVI_T1_ACTIVITY_FILE) {
+    try {
+      activity = {
+        token: readFileSync(env.NAVI_T1_ACTIVITY_FILE, 'utf8').trim(),
+        channel: env.NAVI_T1_ACTIVITY_CHANNEL ?? '',
+        limit: Number(env.NAVI_T1_ACTIVITY_LIMIT ?? 3),
+      };
+    } catch {
+      console.error('自律返信を無効にしました。専用鍵を確認してください。');
+    }
+  }
   try {
     return new Participant(n, {
+      activity,
       project: str(env.NAVI_T1_PROJECT, 60),
       remote: str(env.NAVI_T1_REMOTE, 64),
       agent: str(env.NAVI_T1_AGENT, 64),
@@ -35,6 +56,7 @@ export class Participant {
   readonly project: string;
   private n: Navi;
   private c: Config;
+  private activity?: TeamActivity;
   private transport: typeof fetch;
   private status?: Status;
   private binding = '';
@@ -55,6 +77,14 @@ export class Participant {
     this.c = { ...c };
     this.project = c.project;
     this.transport = transport;
+    if (c.activity) {
+      try {
+        check(c.activity.token !== c.token);
+        this.activity = new TeamActivity(n, c.project, c.agent, c.activity);
+      } catch {
+        console.error('自律返信を無効にしました。専用鍵とチャンネル、上限を確認してください。');
+      }
+    }
     n.db.exec(`
   CREATE TABLE IF NOT EXISTS t1Settings(binding TEXT PRIMARY KEY,mode TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS t1Inbox(binding TEXT, event TEXT, seq INTEGER, topic TEXT, actor TEXT, body TEXT, at INTEGER, PRIMARY KEY(binding,event), UNIQUE(binding,seq));
@@ -63,13 +93,31 @@ export class Participant {
   }
   private async call(op: string, fields: Record<string, unknown> = {}) {
     const c = this.c;
+    const automatic = ['activityFeed', 'reserveActivity', 'finishActivity'].includes(op);
+    const token = automatic ? c.activity?.token : c.token;
+    valid(token);
     const r = await this.transport('http://127.0.0.1:' + c.port + '/participants/v1', {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(4000),
-      headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' },
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify({ version: 1, project: c.remote, op, ...fields }),
     });
+    if (automatic && [400, 401, 403, 404, 409].includes(r.status)) {
+      const result = (await r.json()) as any;
+      valid(result?.version === 1 && typeof result.error === 'string');
+      throw new ActivityRejected(
+        result.error === 'activity_budget'
+          ? 'Teams の予算が不足しています。'
+          : result.error === 'activity_paid'
+            ? '無課金の活動だけに参加します。'
+            : result.error === 'activity_stopped'
+              ? 'Teams で自律活動が停止されています。'
+              : r.status === 409
+                ? 'Teams の制限により見送りました。'
+                : '自律返信の権限・チャンネル・対応版を確認してください。',
+      );
+    }
     if (r.status === 401 || r.status === 403) throw new Denied();
     if (r.status === 400 || r.status === 404) throw new Incompatible();
     if (!r.ok) throw new Error();
@@ -96,6 +144,7 @@ export class Participant {
     );
     this.binding = sha(JSON.stringify([this.project, this.c.remote, this.c.agent, this.c.port, s.epoch]));
     this.status = s;
+    this.activity?.bind(this.binding);
     this.mode = this.n.row('SELECT mode FROM t1Settings WHERE binding=?', this.binding)?.mode ?? 'pending';
     return s as Status;
   }
@@ -211,6 +260,7 @@ export class Participant {
       epoch: s?.epoch,
       access: s?.access,
       mode: this.mode,
+      activity: this.activity?.view(),
       reason: this.error || this.reason,
       offline: !!this.error,
       items,
@@ -289,7 +339,15 @@ export class Participant {
       this.n.run('INSERT OR REPLACE INTO t1Settings VALUES(?,?)', this.binding, this.mode);
     }
     await this.transition(s);
-    if (this.status?.state === 'active' && this.mode === 'auto') await this.receive(this.status);
+    if (this.status?.state === 'active' && this.mode === 'auto') {
+      await this.receive(this.status);
+      if (!a && this.status.access === 'speak')
+        await this.activity?.tick(
+          this.binding,
+          () => !this.stopped && this.mode === 'auto' && this.decide().join,
+          (op, fields) => this.call(op, fields),
+        );
+    }
     return this.reason;
   }
   private async run(a?: any) {
@@ -327,6 +385,22 @@ export class Participant {
     }));
   }
   command(a: any) {
+    if (a.op === 't1Activity') {
+      check(this.activity && this.status && a.epoch === this.status.epoch && typeof a.enabled === 'boolean');
+      if (a.enabled)
+        check(
+          !this.pending &&
+            !this.stopped &&
+            !this.error &&
+            this.mode === 'auto' &&
+            this.status.state === 'active' &&
+            this.status.access === 'speak' &&
+            a.confirm === true &&
+            a.channel === this.c.activity?.channel &&
+            a.limit === this.c.activity?.limit,
+        );
+      return Promise.resolve(this.activity.set(a.enabled));
+    }
     check(!this.stopped && !this.pending, '同期中または接続停止中です。');
     // A local pause must survive a network failure, including a restart during backoff.
     if (a.op === 't1Mode' && a.mode === 'pause') {
