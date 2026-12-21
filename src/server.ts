@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { conversationContext } from './conversation-context.ts';
 import { shareCommand } from './sharing.ts';
 import { fromEnv, type Participant } from './participant.ts';
 import { dialogueLimits } from './dialogue.ts';
@@ -34,6 +36,7 @@ export function serve(
   participant?: Participant,
 ) {
   const busy = new Set<string>();
+  const previews = new Map<string, { token: string; digest: string; expires: number; share: boolean }>();
   return createServer(async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -119,7 +122,35 @@ export function serve(
         });
       if (a.op === 'refine' && a.confirm === true)
         return json({ value: await core.refine(project, a.left, a.right) });
+      if (a.op === 'contextPreview') {
+        check(core.provider && a.ai === true && a.engine === 'api');
+        const { history, stats, digest, cap } = conversationContext(
+          core,
+          project,
+          a.auto === true ? 'auto-api' : 'api',
+          str(a.text, 2000),
+        );
+        const token = randomUUID();
+        for (const [k, v] of previews) if (v.expires <= Date.now()) previews.delete(k);
+        previews.set(project, { token, digest, expires: Date.now() + 120000, share: a.shareDiary === true });
+        return json({ token, history, stats, cap });
+      }
       if (a.op === 'chat') {
+        let confirmed: string | undefined;
+        if (a.extended === true) {
+          const preview = previews.get(project);
+          check(
+            a.ai === true &&
+              a.engine === 'api' &&
+              preview &&
+              preview.token === a.contextToken &&
+              preview.expires > Date.now() &&
+              preview.share === (a.shareDiary === true),
+            '履歴を再確認してください。',
+          );
+          previews.delete(project);
+          confirmed = preview.digest;
+        }
         check(!busy.has(project), '応答を待ってください。');
         busy.add(project);
         try {
@@ -131,6 +162,7 @@ export function serve(
               a.shareDiary === true,
               a.engine === 'gemini',
               a.ai === true && a.auto === true ? {} : undefined,
+              confirmed,
             ),
           );
         } finally {

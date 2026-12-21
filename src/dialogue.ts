@@ -1,4 +1,5 @@
 // The provider writes a single reply. Core alone selects context, memory writes and actions.
+import { conversationContext, contextGuide } from './conversation-context.ts';
 import type { Navi, Provider } from './core.ts';
 import { check, type Profile } from './domain.ts';
 import { safeExcerpt, voiceGuide } from './ideas.ts';
@@ -144,6 +145,7 @@ export async function compose(
   related: Episode[],
   stage?: string,
   aim?: string,
+  context?: ReturnType<typeof conversationContext>,
 ) {
   const learning = n.learning(p);
   const style = share && learning ? n.relationship(p).style : null;
@@ -163,17 +165,20 @@ export async function compose(
           .map((m) => [m.name, m.value])
       : [];
   const episode = share && learning && related[0] && safeExcerpt(related[0].body) ? related[0] : undefined;
-  const history = learning
-    ? n
-        .rows(
-          'SELECT user,answer FROM turns WHERE project=? AND mode=? AND archived=0 AND at>? ORDER BY id DESC LIMIT 2',
-          p,
-          mode,
-          n.now() - 30 * 60000,
-        )
-        .filter((t) => t.user.length + t.answer.length <= 600 && safeExcerpt(t.user + t.answer))
-        .reverse()
-    : [];
+  if (context) plan = { ...plan, tokens: context.cap };
+  const history =
+    context?.history ??
+    (learning
+      ? n
+          .rows(
+            'SELECT user,answer FROM turns WHERE project=? AND mode=? AND archived=0 AND at>? ORDER BY id DESC LIMIT 2',
+            p,
+            mode,
+            n.now() - 30 * 60000,
+          )
+          .filter((t) => t.user.length + t.answer.length <= 600 && safeExcerpt(t.user + t.answer))
+          .reverse()
+      : []);
   const pack = () =>
     JSON.stringify({
       question: user,
@@ -184,12 +189,13 @@ export async function compose(
       preference: style ? approaches[style] : undefined,
     });
   let instructions = [
+    ...(context ? [contextGuide] : []),
     voiceGuide(profile, quiet ? 'quiet' : n.energy(p)),
     '今回の役割は「' + tone + '」。' + guidance[tone],
     quiet ? '感嘆符は使わず穏やかに。' : '',
     episode
       ? 'episodeは同じ話題の過去の本人発言。今回との差が意味を持つときだけ、引用を繰り返さず変化に触れる。'
-      : '提供されていない過去の出来事や約束に言及しない。',
+      : '提供されていない過去の出来事や約束に言及しない。記録が見えなくても未決定と断定せず、確認できないと伝える。',
     style ? 'preferenceは以前の希望。現在の依頼を優先する。' : '',
     profile.style === 'brief'
       ? '一文だけで。'
@@ -205,16 +211,17 @@ export async function compose(
       aim +
       '」。今の話に自然につながるときだけ短くにじませる。本人の希望や合意、思い出として扱わない。'
     : '';
-  const hinted = !!extra && input.length + instructions.length + extra.length <= 4600;
+  const limit = context ? 32768 : 4600;
+  const hinted = !!extra && input.length + instructions.length + extra.length <= limit;
   if (hinted) instructions += extra;
-  while (input.length + instructions.length > 4600 && (history.length || memories.length)) {
+  while (!context && input.length + instructions.length > limit && (history.length || memories.length)) {
     if (history.length) history.shift();
     else memories.pop();
     input = pack();
   }
   if (
     !safeExcerpt(profile.name + profile.owner + profile.first + profile.character) ||
-    input.length + instructions.length > 4600
+    input.length + instructions.length > limit
   )
     return { reason: '送信する情報の範囲を超過' };
   const id = reserve(n, engine, plan);
@@ -229,12 +236,14 @@ export async function compose(
           n.run('UPDATE dialogueCalls SET input=?,output=? WHERE id=?', i, o, id);
       },
     });
+    context?.verify();
     const answer = (typeof response === 'string' ? response : response.answer).trim();
     if (!acceptable(answer, tone, quiet) || history.some((h) => h.answer === answer && h.user !== user))
       return { reason: '応答が今回の接し方に合わないため保留' };
     return {
       answer,
       reason: tone,
+      context: context && { ...context.stats, cap: plan.tokens },
       hinted,
       archive: hinted || !!stage || !!style || !!episode || !!memories.length || !learning || quiet,
     };

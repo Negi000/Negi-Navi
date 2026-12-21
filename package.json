@@ -12,6 +12,7 @@
     "bench:dialogue": "node --use-env-proxy scripts/openai-dialogue.ts",
     "bench:corrections": "node --use-env-proxy scripts/openai-corrections.ts",
     "bench:luna": "node --use-env-proxy scripts/openai-luna.ts",
+    "bench:recall": "node --use-env-proxy scripts/recall-trial.ts",
     "bench:context": "node --use-env-proxy scripts/luna-context.ts",
     "report:voice": "node scripts/voice-report.ts",
     "simulate:voice": "node scripts/voice-replay.ts",

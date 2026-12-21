@@ -1180,6 +1180,8 @@ $('focus').onclick = () => act('focus', { minutes: v.focus > Date.now() ? 0 : 30
 const automatic = () => $('engine').value.startsWith('auto-');
 function showDialogue() {
   const u = v.dialogue;
+  $('extendedLabel').hidden = !$('ai').checked || !v.learning || !['api','auto-api'].includes($('engine').value);
+  if ($('extendedLabel').hidden) $('extended').checked = false;
   $('dialogueUsage').hidden = !automatic();
   $('dialogueUsage').textContent =
     u.label + '　報告あり ' + u.reported + ' 件（入力 ' + u.input + ' ・出力 ' + u.output + ' トークン）';
@@ -1192,6 +1194,7 @@ $('engine').onchange = () => {
   $('ai').checked = false;
   $('shareDiary').checked = false;
   $('shareLabel').hidden = true;
+  showDialogue();
 };
 $('ai').onchange = () => {
   if (
@@ -1207,7 +1210,34 @@ $('ai').onchange = () => {
     $('ai').checked = false;
   $('shareDiary').checked = false;
   $('shareLabel').hidden = !$('ai').checked;
+  showDialogue();
 };
+async function reviewContext(data) {
+  const { token, history, stats, cap } = await call('contextPreview', data);
+  const dialog = document.createElement('dialog');
+  dialog.className = 'sharing';
+  dialog.setAttribute('aria-label', 'OpenAI に送る会話履歴の確認');
+  dialog.innerHTML = `<h2>今回の会話履歴を確認</h2>
+    <p>${esc(project)} ／ OpenAI ／ ${data.auto ? 'おまかせ' : '手動'}</p>
+    <p>直近30分から${stats.recent}件、それ以前から${stats.older}件。過去30日以内の履歴を通常の履歴に代えて送ります。推論を含む出力上限は${cap}トークンです。追加の料金が発生する場合があります。</p>
+    ${stats.excluded.capacity || stats.excluded.unsafe ? '<p role="alert">容量または共有範囲のため除外した発言があります。必要な訂正が含まれているか確認してください。</p>' : ''}
+    <p>通常の人格・記憶の設定も適用します。日誌の共有は${data.shareDiary ? 'オン' : 'オフ'}です。${data.auto ? '端末内で対応できる場合は送信しません。' : ''}</p>
+    ${history.map((h, i) => `<div class="excerpt">#${stats.sources[i]} あなた　${esc(h.user)}${h.answer ? '\nナビ　' + esc(h.answer) : ''}</div>`).join('') || '<p>対象の履歴はありません。</p>'}
+    <strong>今回の入力</strong><p class="excerpt">${esc(data.text)}</p>
+    <div class="row"><button type="button">戻る</button><button type="button" class="primary">この内容で続ける</button></div>`;
+  document.body.append(dialog);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => dialog.close(), 120000);
+    dialog.onclose = () => {
+      clearTimeout(timer);
+      dialog.remove();
+      resolve(dialog.returnValue === 'send' ? token : null);
+    };
+    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.querySelector('.primary').onclick = () => dialog.close('send');
+    dialog.showModal();
+  });
+}
 $('composer').onkeydown = (e) => {
   if (!e.isComposing && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault();
@@ -1453,13 +1483,22 @@ document.addEventListener('submit', async (e) => {
       const current = project;
       $('project').disabled = true;
       button.textContent = '応答中…';
-      const r = await call('chat', {
+      const data = {
         text: d.text,
         ai: $('ai').checked,
         auto: automatic(),
         engine: $('engine').value.replace(/^auto-/, ''),
         shareDiary: $('ai').checked && $('shareDiary').checked,
-      });
+        extended: $('ai').checked && $('extended').checked,
+      };
+      $('extended').checked=false;
+      if(data.extended) {
+        data.contextToken=await reviewContext(data);
+        if(!data.contextToken || current!==project || f.elements.text.value!==d.text ||
+           !$('ai').checked || data.auto!==automatic() || data.shareDiary!==$('shareDiary').checked ||
+           !$('engine').value.endsWith('api')) return;
+      }
+      const r = await call('chat',data);
       if (!r.id) tip(r.answer);
       else if (automatic()) tip([r.route || 'ローカル', ...(r.changes || [])].join(' ／ '));
       else if (r.changes?.length) tip('記憶　' + r.changes.join(' ／ '));
