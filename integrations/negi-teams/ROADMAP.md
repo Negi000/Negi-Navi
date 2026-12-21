@@ -6,7 +6,7 @@
 
 [Teamsの作業指針](TEAMS-GUIDE.md) ／ [全体設計](../../ARCHITECTURE.md)
 
-[Teams側の進捗と接続試験](https://github.com/Negi000/Negi-Teams/blob/ca2e01759845d4b7e00c0cc3763cd47c11ccb731/docs/negi/ROADMAP.md) を優先する。T1はNavi v0.29と接続済み。設計決定 02 で T2 の前に T1.5 を追加。下記は初期計画の記録。
+[Teams側の進捗と接続試験](https://github.com/Negi000/Negi-Teams/blob/2ea72f7cf55706a84d2c2d0e58acbb5b0fb803ae/docs/negi/ROADMAP.md) を優先する。T1はNavi v0.29と接続済み。設計決定 02 で T2 の前に T1.5 を追加。下記は初期計画の記録。
 
 ## T1　独立した参加者の接続
 
@@ -18,7 +18,7 @@
 
 ## T2　会議と共同予算
 
-Teams a8a4fde と Navi 1cb6d95 で[議題受付と取消](../../SHARING.md)を接続。Teams ca2e017、Navi c736b35 で[会議 v1](https://github.com/Negi000/Negi-Teams/blob/ca2e01759845d4b7e00c0cc3763cd47c11ccb731/docs/negi/T2.md)を検証。実費の照合と本人確認後の保留解消は未接続。独立参加者の MCP 接続は試験用アカウントのみ確認。
+Teams a8a4fde と Navi 1cb6d95 で[議題受付と取消](../../SHARING.md)を接続。Teams ca2e017、Navi c736b35 で[会議 v1](https://github.com/Negi000/Negi-Teams/blob/2ea72f7cf55706a84d2c2d0e58acbb5b0fb803ae/docs/negi/T2.md)を検証。Teams 2ea72f7 と Navi f9dce58 で本人確認後の保留解消を検証。会議の実費照合と取次先失効後の再指定は未対応。独立参加者の MCP 接続は試験用アカウントのみ確認。
 
 T1を利用して、議題、招待、発言順、反対意見、保留理由、決定、議事録を管理する。参加者は自分の意見だけを返す。進行役を委任しても制限はTeamsが強制する。
 
