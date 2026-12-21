@@ -2,7 +2,7 @@ import { compareLocal } from './outcome.ts';
 import { randomUUID } from 'node:crypto';
 import type { Navi } from './core.ts';
 import { check, choice, number, str } from './domain.ts';
-import { safeExcerpt } from './ideas.ts';
+import { relation, safeExcerpt, tags } from './ideas.ts';
 
 // Local selection only. This is deliberately independent of the Teams wire format.
 const labels = { goal: '目的', later: '対象外', success: '受入条件' };
@@ -49,8 +49,43 @@ function preview(row: any) {
   };
 }
 
+// This local note never becomes a Teams verdict or part of the shareable content.
+function personalView(n: Navi, row: any) {
+  const d = preview(row);
+  const own = n.row('SELECT decision,result,reason,at FROM personalOutcomes WHERE draft=?', d.id) ?? null;
+  const { remote, goal } = d.content;
+  if (!remote || own) return { ...d, own, recall: null };
+  const candidates = n.rows(
+    `SELECT p.decision,p.result,p.reason,p.at,s.plan,s.revision,s.content
+    FROM personalOutcomes p JOIN shareDrafts s ON s.id=p.draft
+    WHERE p.project=? AND p.remote=? AND s.checkedAt IS NOT NULL
+    ORDER BY p.at DESC,p.draft DESC LIMIT 40`,
+    row.project,
+    remote,
+  );
+  for (const { content, ...note } of candidates) {
+    const past = JSON.parse(content);
+    // Repeated boilerplate in acceptance criteria is not evidence of a shared goal.
+    const shared = relation(goal, past.goal).why.filter((k) => !k.includes(' × '));
+    if (goal !== past.goal && shared.length < 2 && !tags(goal).some((t) => tags(past.goal).includes(t)))
+      continue;
+    return { ...d, own, recall: { ...note, topic: shared[0] ?? goal } };
+  }
+  return { ...d, own, recall: null };
+}
+
 export function shareCommand(n: Navi, project: string, a: Record<string, unknown>) {
-  const action = choice(a.action, ['list', 'open', 'compare', 'save', 'review', 'revoke', 'delete'] as const);
+  const action = choice(a.action, [
+    'list',
+    'open',
+    'rememberOutcome',
+    'forgetOutcome',
+    'compare',
+    'save',
+    'review',
+    'revoke',
+    'delete',
+  ] as const);
   if (action === 'list') {
     const before = a.before === undefined ? Number.MAX_SAFE_INTEGER : number(a.before);
     return n
@@ -69,7 +104,7 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
     );
     const read = () => n.row('SELECT * FROM shareDrafts WHERE project=? AND plan=?', project, plan);
     const row = read();
-    if (action === 'open') return row ? preview(row) : null;
+    if (action === 'open') return row ? personalView(n, row) : null;
     check(a.stamp === (row?.stamp ?? null), stale);
     if (action === 'compare') {
       check(row && row.checkedAt !== null, stale);
@@ -79,11 +114,41 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
     }
     // Every transition rotates the edit token, including undo and re-confirmation.
     const stamp = randomUUID();
-    if (action === 'save') {
+    if (action === 'rememberOutcome' || action === 'forgetOutcome') {
+      check(row && row.checkedAt !== null && a.confirm === true, stale);
+      if (action === 'forgetOutcome') {
+        check(n.run('DELETE FROM personalOutcomes WHERE draft=?', row.id).changes, stale);
+      } else {
+        const { kind, remote } = preview(row).content;
+        check(kind === 'request' && a.personalOnly === true, '本人用に残す内容を確認してください。');
+        const decision = choice(a.decision, ['keep', 'change', 'drop'] as const);
+        const result = str(a.result, 300),
+          reason = str(a.reason, 300);
+        check(
+          [result, reason].every(
+            (x) => safeExcerpt(x) && safeExcerpt(x.replace(/\s/g, '')) && !/[\p{Cf}\x00-\x1f]/u.test(x),
+          ),
+          '個人情報・秘密や制御文字を取り除いてください。',
+        );
+        n.run(
+          `INSERT INTO personalOutcomes(draft,project,remote,decision,result,reason,at)
+          VALUES(?,?,?,?,?,?,?) ON CONFLICT(draft) DO UPDATE SET decision=excluded.decision,
+          result=excluded.result,reason=excluded.reason,at=excluded.at`,
+          row.id,
+          project,
+          remote,
+          decision,
+          result,
+          reason,
+          n.now(),
+        );
+      }
+      n.run('UPDATE shareDrafts SET stamp=? WHERE id=?', stamp, row.id);
+    } else if (action === 'save') {
       const content = selection(a.content);
       check(content.goal || content.later || content.success, '共有したい内容を一つ以上入力してください。');
       const json = JSON.stringify(content);
-      if (row?.content === json) return preview(row);
+      if (row?.content === json) return personalView(n, row);
       n.run(
         `INSERT INTO shareDrafts(project,plan,content,revision,stamp) VALUES(?,?,?,1,?)
         ON CONFLICT(project,plan) DO UPDATE SET content=excluded.content,revision=revision+1,
@@ -107,6 +172,6 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
       }
       n.run('UPDATE shareDrafts SET checkedAt=?, stamp=? WHERE id=?', review ? n.now() : null, stamp, row.id);
     }
-    return preview(read());
+    return personalView(n, read());
   });
 }

@@ -1,13 +1,24 @@
 // Synthetic disk-backed workload for the deployment machine. No user database or model.
 import { Navi } from './core.ts';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, readFileSync } from 'node:fs';
 import { tmpdir, cpus } from 'node:os';
 import { join } from 'node:path';
 import { localTime } from './domain.ts';
 const day = 86400000;
 const round = (v: number) => Math.round(v * 100) / 100;
+// Linux process accounting, not physical SSD writes. Keep missing counters distinct from zero.
+function writes() {
+  try {
+    const io = readFileSync('/proc/self/io', 'utf8');
+    const value = io.match(/^write_bytes:\s*(\d+)$/m);
+    return value ? Number(value[1]) : null;
+  } catch {
+    return null;
+  }
+}
 function measure(count: number, fn: () => unknown) {
   const times: number[] = [];
+  const before = writes();
   const start = process.cpuUsage();
   for (let i = 0; i < count; i++) {
     const t = performance.now();
@@ -15,9 +26,11 @@ function measure(count: number, fn: () => unknown) {
     times.push(performance.now() - t);
   }
   const cpu = process.cpuUsage(start);
+  const after = writes();
   times.sort((a, b) => a - b);
   return {
     count,
+    processWriteBytes: before === null || after === null ? null : after - before,
     p50Ms: round(times[Math.ceil(count * 0.5) - 1]),
     p95Ms: round(times[Math.ceil(count * 0.95) - 1]),
     meanCpuMs: round((cpu.user + cpu.system) / 1000 / count),

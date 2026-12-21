@@ -385,6 +385,37 @@ function sharing(planId) {
       <p>変更して保存すると新しい版になり、内容の確認が外れます。</p>
       <div class="row">${send('保存して見直す')}${current ? button('back', '変更を破棄') : ''}</div></form>`);
   }
+  const decisions = {keep:'次も活かす',change:'見直す',drop:'見送る'};
+  function reflection() {
+    const {own,recall}=current;
+    const note=own || recall;
+    const title=own?'今回の振り返り':'前の相談から';
+    const prompt=recall && ({
+      keep:'今回も同じよさを残せそうですか？',
+      change:'今回は何を変えれば、同じ不便を避けられそうですか？',
+      drop:'前に見送った理由は、今も当てはまりますか？',
+    })[recall.decision];
+    if (!note) return '';
+    return card(`<small>本人専用 · 共有内容には含みません</small><h3>${title}</h3>
+      ${recall ? '<p>「'+esc(recall.topic)+'」で思い出したことがあります。試作案 #'+recall.plan+' 第'+recall.revision+'版</p>' : ''}
+      ${badge(decisions[note.decision])} <small>${date(note.at)}</small>
+      <p>${esc(note.result)}</p><p>理由　${esc(note.reason)}</p>
+      ${own ? button('note','訂正する')+button('forgetOutcome','忘れる') :
+        '<p>'+esc(prompt)+'</p>'+button('open-'+recall.plan,'元の振り返りを開く')}`);
+  }
+  function noteForm() {
+    const note=current.own;
+    paint(`<h2>今回の経験を次に活かす</h2><small>${heading(current)}</small>
+      <p>${esc(current.content.goal)}</p>
+      <p>自分で試して分かったことだけを書いてください。報告の全文やNaviの見立ては転記しません。Teamsの採否には影響しません。</p>
+      <form data-note="1">
+      ${input('result','実際にどうだった？', note?.result,300)}
+      <label>次はどうしたい？<select required name="decision"><option value="">選んでください</option>${options(decisions,note?.decision)}</select></label>
+      ${input('reason','そう思った理由',note?.reason,300)}
+      <label><input type="checkbox" name="permission" required> この内容をNavi内に保存し、同じ案件の次の相談で参照してよい</label>
+      <p>保存はこの版だけです。下書きの変更・確認の取り消し・削除で振り返りも消えます。</p>
+      <div class="row">${send(note?'訂正して保存':'本人用に保存')}${button('back','戻る')}</div></form>`);
+  }
   function review() {
     const c = current.content, done = current.checkedAt != null;
     const complete = c.remote && c.goal && c.later && c.success;
@@ -395,7 +426,9 @@ function sharing(planId) {
       ${complete ? '' : empty('案件IDと3項目を入力すると確認できます。')}
       <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', 'この版の内容を確認した', true) : ''}
       ${done && c.kind === 'request' ? button('compareForm','成果と照合',true) : ''}
-      ${button('edit','編集')}${button('delete','下書きを削除')}${button('list','下書き一覧')}</div>`);
+      ${button('edit','編集')}${button('delete','下書きを削除')}${button('list','下書き一覧')}</div>
+      ${reflection()}
+      ${done && c.kind==='request' && !current.own ? button('note','本人用に振り返る') : ''}`);
   }
   function compareForm() {
     const reports = v.tasks.filter(t => {
@@ -429,7 +462,7 @@ function sharing(planId) {
       ${x.rows.map(r => card(`<small>${r.label}</small> ${badge(states[r.state])}
         <p><strong>${esc(r.text)}</strong></p>${r.quotes.map(q=>'<p class="excerpt">「'+esc(q)+'」</p>').join('')}
         <p>${esc(r.reason)}</p>`)).join('')}
-      <div class="row">${button('compareForm','別の報告と比較')}${button('back','下書きに戻る')}</div>`);
+      <div class="row">${button('note','本人用に振り返る')}${button('compareForm','別の報告と比較')}${button('back','下書きに戻る')}</div>`);
   }
   async function run(action, extra = {}) {
     if (busy) return;
@@ -469,8 +502,11 @@ function sharing(planId) {
       const [,task,report]=a.split('-');
       return run('compare',{source:'report',task:+task,report:+report});
     }
+    if (a === 'note') return noteForm();
+    if (current?.own && ['revoke','delete','forgetOutcome'].includes(a) &&
+        !confirm('この版の振り返りも削除されます。続けますか？')) return;
     if (a === 'edit') return edit();
-    if (a === 'back') return review();
+    if (a === 'back') return run('open');
     if (Object.hasOwn(labels, a)) {
       const field = dialog.querySelector('form').elements[a];
       if (!field.value || confirm('入力済みの内容を置き換えますか？')) field.value = plans.find((p) => p.id === plan)[a];
@@ -487,6 +523,12 @@ function sharing(planId) {
   dialog.onsubmit = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.target.dataset.note) {
+      const f = e.target.elements;
+      return run('rememberOutcome',{result:f.result.value,reason:f.reason.value,decision:f.decision.value,
+        confirm:true,personalOnly:f.permission.checked});
+    }
+    if (!e.target.dataset.compare && current?.own && !confirm('変更を保存すると振り返りも削除されます。続けますか？')) return;
     if (e.target.dataset.compare) return run('compare',{source:'manual',body:e.target.elements.body.value});
     run('save', { content: Object.fromEntries(new FormData(e.target)) });
   };

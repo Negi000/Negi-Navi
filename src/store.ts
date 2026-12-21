@@ -41,6 +41,14 @@ export class Store {
         content TEXT NOT NULL, revision INTEGER NOT NULL, stamp TEXT NOT NULL,
         checkedAt INTEGER, UNIQUE(project,plan));
       CREATE INDEX IF NOT EXISTS share_recent ON shareDrafts(project,id);
+      CREATE TABLE IF NOT EXISTS personalOutcomes(
+        draft INTEGER PRIMARY KEY REFERENCES shareDrafts(id) ON DELETE CASCADE,
+        project TEXT NOT NULL, remote TEXT NOT NULL, decision TEXT NOT NULL,
+        result TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS personal_recent ON personalOutcomes(project,remote,at DESC,draft DESC);
+      CREATE TRIGGER IF NOT EXISTS clear_personal_outcome AFTER UPDATE ON shareDrafts
+        WHEN NEW.checkedAt IS NULL OR NEW.revision<>OLD.revision
+        BEGIN DELETE FROM personalOutcomes WHERE draft=OLD.id; END;
       CREATE TABLE IF NOT EXISTS cycle(id INTEGER PRIMARY KEY CHECK(id=1),token TEXT,expires INTEGER);
       CREATE TABLE IF NOT EXISTS nightUsage(day TEXT PRIMARY KEY, task TEXT NOT NULL, judged INTEGER, generated INTEGER);
       CREATE TABLE IF NOT EXISTS reasoning(project TEXT,day TEXT,judged INTEGER,generated INTEGER,result TEXT,PRIMARY KEY(project,day));
