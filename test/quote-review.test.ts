@@ -128,3 +128,21 @@ test('missing warning data and unselected corrections block generation before re
   const after = await open();
   await assert.rejects(after.simulate(true, unsafe, unsafe), /訂正候補/);
 });
+
+test('quote replies keep the local tone and invalidate confirmation after a tone change', async (t) => {
+  const { n, open, row } = setup(t);
+  row.text = '場所は駅前です。敬語で話してください。';
+  const setTone = (tone: string) =>
+    n.command('local', { op: 'profile', profile: { ...n.profile(), tone } });
+  setTone('casual');
+  const review = await open();
+  assert.match(review.preview.instructions, /「です・ます」を使わず/);
+  assert.match(review.preview.instructions, /候補や提案だけで決定を取り消さない/);
+  assert(!review.preview.instructions.includes(row.text));
+  setTone('polite');
+  const unexpected = async () => {
+    throw Error('unexpected reservation or draft');
+  };
+  await assert.rejects(review.simulate(true, unexpected, unexpected), /引用が変わり/);
+  assert.match((await open()).preview.instructions, /敬語を保つ/);
+});

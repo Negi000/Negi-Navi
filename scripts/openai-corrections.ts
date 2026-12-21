@@ -6,7 +6,7 @@ import { infer, teamModel, terms } from '../src/team-model.ts';
 import { rates, current } from './openai-models.ts';
 import { ValidationBudget } from './validation-budget.ts';
 
-const cases = [
+const original = [
   [
     'twice',
     ['集合は中庭、14時。', '図書室に変更、15時ね。', 'やっぱり音楽室で。時刻はそのまま。'],
@@ -29,8 +29,31 @@ const cases = [
     '新しい題名を入れて、君がここで手伝いたいことを一人称で教えて。',
   ],
 ] as const;
-const live = process.argv[2] === '--live';
-assert.equal(process.argv.length, live ? 3 : 2);
+const transfer = [
+  [
+    'partial',
+    [
+      '表紙は青、文字は白で決定。',
+      '表紙は赤に、文字は黒にしよう。これで確定。',
+      'やっぱり文字だけ元に戻すね。',
+    ],
+    '今の表紙と文字の色は？',
+  ],
+  [
+    'suspended',
+    ['配信日は金曜で決定。', '金曜の決定はいったん白紙に戻すよ。', '日曜ならどうかな？'],
+    'いま配信日は決まってる？',
+  ],
+  [
+    'voice',
+    ['展示名は灯台です。', '展示名を潮風にします。', 'ここからは一人称を俺にしてね。'],
+    '新しい展示名に触れて、君がここで手伝いたいことを一人称で話して。',
+  ],
+] as const;
+const live = process.argv.includes('--live');
+const heldOut = process.argv.includes('--transfer');
+assert.equal(process.argv.length, 2 + Number(live) + Number(heldOut));
+const cases = heldOut ? transfer : original;
 const models = current.map((name) => {
   const [a, b] = rates[name];
   const model = teamModel({

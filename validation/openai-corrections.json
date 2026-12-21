@@ -1,0 +1,106 @@
+{
+  "baseline": {
+    "gpt-6-luna": {
+      "input": 5659,
+      "micros": 1067,
+      "output": 709,
+      "requests": 10
+    },
+    "gpt-6.1-terra": {
+      "input": 5659,
+      "micros": 9657,
+      "output": 516,
+      "requests": 10
+    },
+    "gpt-6.2-sol": {
+      "input": 5659,
+      "micros": 16890,
+      "output": 274,
+      "requests": 10
+    },
+    "gpt-6.3-astra": {
+      "input": 5659,
+      "micros": 67190,
+      "output": 265,
+      "requests": 10
+    }
+  },
+  "final": {
+    "gpt-6-luna": {
+      "input": 6364,
+      "micros": 1285,
+      "output": 970,
+      "requests": 10
+    },
+    "gpt-6.1-terra": {
+      "input": 6364,
+      "micros": 10113,
+      "output": 431,
+      "requests": 10
+    },
+    "gpt-6.2-sol": {
+      "input": 6364,
+      "micros": 18632,
+      "output": 272,
+      "requests": 10
+    },
+    "gpt-6.3-astra": {
+      "input": 6364,
+      "micros": 74360,
+      "output": 268,
+      "requests": 10
+    }
+  },
+  "tone": {
+    "gpt-6-luna": {
+      "input": 5874,
+      "micros": 1248,
+      "output": 1019,
+      "requests": 10
+    },
+    "gpt-6.1-terra": {
+      "input": 5874,
+      "micros": 9378,
+      "output": 406,
+      "requests": 10
+    },
+    "gpt-6.2-sol": {
+      "input": 5874,
+      "micros": 17548,
+      "output": 286,
+      "requests": 10
+    },
+    "gpt-6.3-astra": {
+      "input": 5874,
+      "micros": 69180,
+      "output": 261,
+      "requests": 10
+    }
+  },
+  "transfer": {
+    "gpt-6-luna": {
+      "input": 3862,
+      "micros": 801,
+      "output": 631,
+      "requests": 6
+    },
+    "gpt-6.1-terra": {
+      "input": 3862,
+      "micros": 6203,
+      "output": 275,
+      "requests": 6
+    },
+    "gpt-6.2-sol": {
+      "input": 3862,
+      "micros": 11596,
+      "output": 194,
+      "requests": 6
+    },
+    "gpt-6.3-astra": {
+      "input": 3862,
+      "micros": 46300,
+      "output": 192,
+      "requests": 6
+    }
+  }
+}
