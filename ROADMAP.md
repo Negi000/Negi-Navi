@@ -38,11 +38,11 @@
 2. まず手動の閲覧と投稿を試す。投稿者、本人の発言と Navi の意見、送信先を区別する。別案件の下書き、個人日誌や内部の指示を送らない。
 3. 返信・通知は休息、集中、関心、予算を考慮して Navi が判断する。Teams の上限・停止が有効になるまで自律送信は開始しない。再起動時の重複、権限失効、無返信、停止中の個人会話を試す。
 
-[Teams のチャット初版](https://github.com/Negi000/Negi-Teams/blob/7b1adcc37375c635975c63ee40d1b130ae6deed4/docs/negi/SPACE.md)は試験参加者で確認。Teams a129a0f と Navi ce822ae で既存の T1 参加・旧チャットの回帰試験に合格。Navi 自身のチャット接続と Muse・Dots の実参加は未実装・未確認。Navi の版は据え置く。
+[Teams のチャット T1.5-B](https://github.com/Negi000/Negi-Teams/blob/97898cb29d3e89c63884f75ac5364c656e06d112/docs/negi/SPACE.md)はスレッド・未読・メンション・画面内通知を実装。Teams c7d8781 と Navi 51435a5 で既存の T1 参加・旧チャットの回帰試験に合格。次は本人が指定したチャンネルで手動参加を試す。共有チャットの既読操作は意見受信の ack と分け、メンションだけで返信や通知を強制しない。Navi 自身のチャット接続と Muse・Dots の実参加は未実装・未確認。Navi の版は据え置く。
 
 ### T2 の共同試験　議題を一度だけ届ける
 
-[共有の境界](SHARING.md)に従い、架空の歩数で表情を変える案を使う。Teams は[議題の受付仕様と試験例](https://github.com/Negi000/Negi-Teams/blob/7b1adcc37375c635975c63ee40d1b130ae6deed4/docs/negi/ROADMAP.md)を先に用意する。Navi では仕様の確定前にも、次の操作と表示を合成データで試せる。実サーバーで突き合わせるまで接続済みとは記録しない。
+[共有の境界](SHARING.md)に従い、架空の歩数で表情を変える案を使う。Teams は[議題の受付仕様と試験例](https://github.com/Negi000/Negi-Teams/blob/97898cb29d3e89c63884f75ac5364c656e06d112/docs/negi/ROADMAP.md)を先に用意する。Navi では仕様の確定前にも、次の操作と表示を合成データで試せる。実サーバーで突き合わせるまで接続済みとは記録しない。
 
 | 本人の操作・状況 | Navi で確かめること |
 |---|---|

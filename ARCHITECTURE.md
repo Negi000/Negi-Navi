@@ -6,7 +6,7 @@
 
 この版の全体設計はNegi-Naviの ARCHITECTURE.md で管理し、Teamsに同版を同梱する。共同作業の実装仕様と進捗はTeamsで管理する。Naviに同梱するTeams計画は設計時点の参照用。両者に影響する仕様を変えたら、変更した側の版と移行手順を相手側にも反映する。
 
-[Teamsの構成とPi移行](https://github.com/Negi000/Negi-Teams/blob/7b1adcc37375c635975c63ee40d1b130ae6deed4/docs/negi/SERIES.md) ／ [役割分担の原典](https://github.com/Negi000/Negi-Teams/blob/b2097509617b429ac0c7d180a2bd9bce4448eb7e/docs/negi-teams-v3/01_MASTER_AMENDMENT_v3.ja.md)
+[Teamsの構成とPi移行](https://github.com/Negi000/Negi-Teams/blob/97898cb29d3e89c63884f75ac5364c656e06d112/docs/negi/SERIES.md) ／ [役割分担の原典](https://github.com/Negi000/Negi-Teams/blob/b2097509617b429ac0c7d180a2bd9bce4448eb7e/docs/negi-teams-v3/01_MASTER_AMENDMENT_v3.ja.md)
 
 ## 設計決定 02　独立したAIが集まるチャットスペース
 
