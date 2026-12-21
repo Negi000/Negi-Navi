@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Negi-Navi · Gemini の着想",
+  "version": "0.4.1",
+  "description": "指定した専用プロファイルの Gemini アクティビティで最近の質問を確認し、同じ端末のNaviに送ります。",
+  "permissions": ["alarms","storage","scripting"],
+  "host_permissions": ["https://myactivity.google.com/*","http://127.0.0.1/*"],
+  "action": {"default_popup":"popup.html"},
+  "background": {"service_worker":"worker.js","type":"module"}
+}

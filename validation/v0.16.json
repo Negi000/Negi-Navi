@@ -1,0 +1,53 @@
+{
+  "0.15.0": {
+    "days": 1096,
+    "ticks": 3598,
+    "checks": 7797,
+    "restarts": 37,
+    "offers": 31,
+    "saved": 31,
+    "prepared": 0,
+    "collisionDays": 31,
+    "nightCalls": 0,
+    "turns": 1958,
+    "errors": {
+      "explicit_style": {
+        "count": 1033,
+        "firstDay": 4
+      },
+      "greeting": {
+        "count": 31,
+        "firstDay": 4
+      },
+      "greeting_delivery": {
+        "count": 31,
+        "firstDay": 4
+      },
+      "busy_rest": {
+        "count": 31,
+        "firstDay": 5
+      },
+      "busy_delivery": {
+        "count": 31,
+        "firstDay": 5
+      },
+      "style_after_midnight": {
+        "count": 31,
+        "firstDay": 16
+      }
+    }
+  },
+  "0.16.0": {
+    "days": 1096,
+    "ticks": 3598,
+    "checks": 7797,
+    "restarts": 37,
+    "offers": 31,
+    "saved": 31,
+    "prepared": 0,
+    "collisionDays": 31,
+    "nightCalls": 0,
+    "turns": 1958,
+    "errors": {}
+  }
+}

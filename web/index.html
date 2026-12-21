@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Negi Navi</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" class="sheet" aria-hidden="true">
+      <defs>
+        <symbol id="avatar" viewBox="0 0 100 100">
+          <circle cx="50" cy="50" r="50" fill="#baf4cd" />
+          <path d="M49 41Q21 36 23 13Q44 13 49 32Q54 5 80 11Q78 33 49 41" fill="#198660" />
+          <path
+            d="M44 31Q12 31 12 64Q12 86 50 86Q88 86 88 64Q88 31 56 31Z"
+            fill="#fcfff4"
+            stroke="#183b37"
+            stroke-width="3"
+          />
+          <rect x="21" y="43" width="58" height="32" rx="16" fill="#153d38" />
+          <path
+            d="M35 55v7m30-7v7m-19 1q4 5 8 0"
+            fill="none"
+            stroke="#8cfdbe"
+            stroke-width="4"
+            stroke-linecap="round"
+          />
+        </symbol>
+      </defs>
+    </svg>
+    <aside>
+      <div class="logo">
+        <svg><use href="#avatar" /></svg>Negi Navi
+      </div>
+      <label class="project">プロジェクト<select id="project" aria-label="プロジェクト"></select></label>
+      <nav id="nav"></nav>
+      <footer><span id="status"></span><a id="source" href="/source.zip" download>ソースを保存 ↓</a></footer>
+    </aside>
+    <main>
+      <header>
+        <h1 id="title"></h1>
+        <button id="focus"></button>
+      </header>
+      <div id="notice" role="status"></div>
+      <section id="content"></section>
+      <form id="composer">
+        <textarea
+          name="text"
+          rows="2"
+          maxlength="2000"
+          required
+          placeholder="メッセージを入力…"
+          aria-label="メッセージ"
+        ></textarea>
+        <div id="dialogueUsage" class="dim" hidden></div>
+        <label hidden id="engineLabel">会話先<select id="engine"></select></label>
+        <label hidden id="shareLabel"><input type="checkbox" id="shareDiary" /> <span id="shareText">関連する日誌1件と学んだ接し方もAPIに送る</span></label>
+        <div class="row">
+          <label id="aiLabel"><input type="checkbox" id="ai" /> この会話でAPIを使用</label
+          ><small>Ctrl / ⌘ + Enter</small><button class="primary">送信 ↑</button>
+        </div>
+      </form>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

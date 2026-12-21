@@ -1,0 +1,329 @@
+import { randomUUID, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import type { Navi } from './core.ts';
+import { InputError, check, number, str } from './domain.ts';
+import { participation, perspective, type Mode } from './participation.ts';
+import { privateTurn } from './learning.ts';
+
+const id = (s: unknown): s is string => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(s);
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+type Config = { project: string; remote: string; agent: string; port: number; token: string };
+type State = 'invited' | 'active' | 'away' | 'declined';
+type Status = { state: State; epoch: string; access: 'read' | 'speak'; cursor: number; expiresAt: number };
+class Denied extends Error {}
+class Incompatible extends Error {}
+function valid(test: unknown): asserts test {
+  if (!test) throw new Incompatible();
+}
+export function fromEnv(n: Navi, env: NodeJS.ProcessEnv) {
+  if (!env.NAVI_T1_TOKEN_FILE) return;
+  try {
+    return new Participant(n, {
+      project: str(env.NAVI_T1_PROJECT, 60),
+      remote: str(env.NAVI_T1_REMOTE, 64),
+      agent: str(env.NAVI_T1_AGENT, 64),
+      port: Number(env.NAVI_T1_PORT ?? 8790),
+      token: readFileSync(env.NAVI_T1_TOKEN_FILE, 'utf8').trim(),
+    });
+  } catch {
+    console.error('Teams参加を無効にしました。NAVI_T1 の設定と招待ファイルを確認してください。');
+    return;
+  }
+}
+export class Participant {
+  readonly project: string;
+  private n: Navi;
+  private c: Config;
+  private transport: typeof fetch;
+  private status?: Status;
+  private binding = '';
+  private mode: Mode = 'pending';
+  private reason = '接続を確認しています。';
+  private error = '';
+  private stopped = false;
+  private pending?: Promise<unknown>;
+  private due = 0;
+  private failures = 0;
+  constructor(n: Navi, c: Config, transport = fetch) {
+    check(
+      id(c.agent) && id(c.remote) && /^[\w-]{43}$/.test(c.token),
+      'Teams参加者の設定を確認してください。',
+    );
+    number(c.port, 1, 65535);
+    this.n = n;
+    this.c = { ...c };
+    this.project = c.project;
+    this.transport = transport;
+    n.db.exec(`
+  CREATE TABLE IF NOT EXISTS t1Settings(binding TEXT PRIMARY KEY,mode TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS t1Inbox(binding TEXT, event TEXT, seq INTEGER, topic TEXT, actor TEXT, body TEXT, at INTEGER, PRIMARY KEY(binding,event), UNIQUE(binding,seq));
+  CREATE TABLE IF NOT EXISTS t1Out(binding TEXT,event TEXT,kind TEXT,digest TEXT,request TEXT,sent INTEGER DEFAULT 0,PRIMARY KEY(binding,event,kind));
+  `);
+  }
+  private async call(op: string, fields: Record<string, unknown> = {}) {
+    const c = this.c;
+    const r = await this.transport('http://127.0.0.1:' + c.port + '/participants/v1', {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.timeout(4000),
+      headers: { Authorization: 'Bearer ' + c.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ version: 1, project: c.remote, op, ...fields }),
+    });
+    if (r.status === 401 || r.status === 403) throw new Denied();
+    if (r.status === 400 || r.status === 404) throw new Incompatible();
+    if (!r.ok) throw new Error();
+    const v = (await r.json()) as any;
+    valid(
+      v?.version === 1 &&
+        v.project === c.remote &&
+        v.agent === c.agent &&
+        v.op === op &&
+        id(v.epoch) &&
+        (op === 'status' || v.epoch === this.status?.epoch) &&
+        v.requestId === fields.requestId,
+    );
+    return v;
+  }
+  private async identify() {
+    const s = await this.call('status');
+    valid(
+      ['active', 'away', 'invited', 'declined'].includes(s.state) &&
+        ['read', 'speak'].includes(s.access) &&
+        Number.isSafeInteger(s.cursor) &&
+        s.cursor >= 0 &&
+        Number.isSafeInteger(s.expiresAt),
+    );
+    this.binding = sha(JSON.stringify([this.project, this.c.remote, this.c.agent, this.c.port, s.epoch]));
+    this.status = s;
+    this.mode = this.n.row('SELECT mode FROM t1Settings WHERE binding=?', this.binding)?.mode ?? 'pending';
+    return s as Status;
+  }
+  private decide() {
+    return participation(this.n, this.project, this.mode, this.status?.state === 'active');
+  }
+  private async transition(s: Status) {
+    if (s.state === 'declined') {
+      this.reason = '招待を辞退しました。';
+      return;
+    }
+    const plan = this.decide();
+    this.reason = plan.reason;
+    const op =
+      s.state === 'invited'
+        ? this.mode === 'decline'
+          ? 'decline'
+          : plan.join
+            ? 'accept'
+            : ''
+        : plan.join
+          ? s.state === 'away'
+            ? 'resume'
+            : ''
+          : s.state === 'active'
+            ? 'away'
+            : '';
+    if (!op) return;
+    const v = await this.call(op, { requestId: randomUUID() });
+    valid(v.state === (op === 'away' ? 'away' : op === 'decline' ? 'declined' : 'active'));
+    s.state = v.state;
+    if (op === 'accept') await this.identify(); // server excludes history prior to joining
+  }
+  private async receive(s: Status) {
+    const page = await this.call('pull');
+    valid(
+      page.cursor === s.cursor &&
+        Array.isArray(page.events) &&
+        page.events.length <= 50 &&
+        page.through === s.cursor + page.events.length,
+    );
+    if (!page.events.length) return;
+    this.n.tx(() => {
+      for (const [i, e] of page.events.entries()) {
+        valid(
+          e?.version === 1 &&
+            e.project === this.c.remote &&
+            e.kind === 'opinion' &&
+            id(e.eventId) &&
+            id(e.requestId) &&
+            id(e.actor) &&
+            id(e.topic) &&
+            e.seq === s.cursor + i + 1 &&
+            Number.isSafeInteger(e.at) &&
+            typeof e.text === 'string' &&
+            e.text.length > 0 &&
+            e.text.length <= 2000,
+        );
+        this.n.run(
+          'INSERT OR IGNORE INTO t1Inbox VALUES (?,?,?,?,?,?,?)',
+          this.binding,
+          e.eventId,
+          e.seq,
+          e.topic,
+          e.actor,
+          e.text,
+          e.at,
+        );
+        // The server may have accepted our post even though the HTTP receipt was lost.
+        if (e.actor === this.c.agent)
+          this.n.run(
+            'UPDATE t1Out SET sent=1 WHERE binding=? AND request=? AND digest=?',
+            this.binding,
+            e.requestId,
+            sha(e.text),
+          );
+        valid(
+          this.n.row(
+            'SELECT 1 FROM t1Inbox WHERE binding=? AND event=? AND seq=? AND actor=? AND body=? AND topic=? AND at=?',
+            this.binding,
+            e.eventId,
+            e.seq,
+            e.actor,
+            e.text,
+            e.topic,
+            e.at,
+          ),
+        );
+      }
+    });
+    const ack = await this.call('ack', { through: page.through, requestId: randomUUID() });
+    valid(ack.cursor === page.through);
+    s.cursor = page.through;
+  }
+  view() {
+    const s = this.status;
+    const items =
+      s && !this.error && ['active', 'away'].includes(s.state)
+        ? this.n
+            .rows(
+              `SELECT i.event,i.actor,i.body,i.topic,i.at,
+   (SELECT sent FROM t1Out WHERE binding=i.binding AND event=i.event AND kind='navi') navi,
+   (SELECT sent FROM t1Out WHERE binding=i.binding AND event=i.event AND kind='owner') owner
+   FROM t1Inbox i WHERE i.binding=? ORDER BY seq DESC LIMIT 20`,
+              this.binding,
+            )
+            .map((e) => ({ ...e, suggestion: e.actor === this.c.agent ? '' : perspective(e.body) }))
+        : [];
+    return {
+      remote: this.c.remote,
+      agent: this.c.agent,
+      state: s?.state,
+      epoch: s?.epoch,
+      access: s?.access,
+      mode: this.mode,
+      reason: this.error || this.reason,
+      offline: !!this.error,
+      items,
+    };
+  }
+  private async opinion(a: any, s: Status) {
+    check(
+      s.access === 'speak' &&
+        s.state === 'active' &&
+        this.mode === 'auto' &&
+        a.confirm === true &&
+        this.decide().join,
+      '現在は発言できません。',
+    );
+    const item = this.n.row(
+      'SELECT * FROM t1Inbox WHERE binding=? AND event=?',
+      this.binding,
+      str(a.event, 64),
+    );
+    check(item && item.actor !== this.c.agent);
+    const own = a.kind === 'owner';
+    check(own || a.kind === 'navi');
+    const body = str(a.body, 1500);
+    check(
+      !privateTurn(body) &&
+        !body.includes(this.c.token) &&
+        !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(body),
+    );
+    check(own || body === perspective(item.body));
+    const text = (own ? '【本人の意向】' : '【Naviの意見】') + body;
+    const prior = this.n.row(
+      'SELECT * FROM t1Out WHERE binding=? AND event=? AND kind=?',
+      this.binding,
+      item.event,
+      a.kind,
+    );
+    check(!prior || prior.digest === sha(text), 'この意見への返答は既に確認済みです。');
+    if (prior?.sent) return '送信済みです。';
+    const requestId = prior?.request ?? randomUUID();
+    if (!prior)
+      this.n.run(
+        'INSERT INTO t1Out VALUES(?,?,?,?,?,0)',
+        this.binding,
+        item.event,
+        a.kind,
+        sha(text),
+        requestId,
+      );
+    const result = await this.call('opinion', { requestId, topic: item.topic, text });
+    valid(id(result.eventId) && Number.isSafeInteger(result.seq));
+    this.n.run('UPDATE t1Out SET sent=1 WHERE binding=? AND request=?', this.binding, requestId);
+    return '意見を送りました。';
+  }
+  private async cycle(a?: any) {
+    const s = await this.identify();
+    if (a) {
+      check(a.epoch === s.epoch, '参加情報が変わりました。再確認してください。');
+      if (a.op === 't1Opinion') return this.opinion(a, s);
+      check(a.op === 't1Mode' && ['auto', 'pause', 'decline'].includes(a.mode) && s.state !== 'declined');
+      check(a.mode !== 'decline' || s.state === 'invited');
+      this.mode = a.mode;
+      this.n.run('INSERT OR REPLACE INTO t1Settings VALUES(?,?)', this.binding, this.mode);
+    }
+    await this.transition(s);
+    if (this.status?.state === 'active' && this.mode === 'auto') await this.receive(this.status);
+    return this.reason;
+  }
+  private async run(a?: any) {
+    try {
+      const msg = await this.cycle(a);
+      this.error = '';
+      this.failures = 0;
+      // No membership heartbeat is needed after declining. A new credential needs a restart.
+      this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
+      return msg;
+    } catch (e) {
+      if (e instanceof Denied || e instanceof Incompatible) {
+        this.stopped = true;
+        this.status = undefined;
+        this.error =
+          e instanceof Denied
+            ? '参加権限を確認できません。接続を停止しました。'
+            : '接続先または通信仕様が一致しません。停止しました。';
+      } else if (e instanceof InputError) {
+        if (a) throw e;
+        this.error = '参加設定を確認してください。';
+        this.due = this.n.now() + 60000;
+      } else {
+        this.error = 'Teamsとの通信を確認できません。個人の会話は続けられます。';
+        this.due = this.n.now() + Math.min(300000, 5000 * 2 ** this.failures++);
+      }
+      return this.error + (a?.op === 't1Opinion' ? ' 送信は未確認です。' : '');
+    }
+  }
+  tick() {
+    if (this.stopped || this.pending || this.n.now() < this.due) return;
+    return (this.pending = this.run().finally(() => {
+      this.pending = undefined;
+    }));
+  }
+  command(a: any) {
+    check(!this.stopped && !this.pending, '同期中または接続停止中です。');
+    // A local pause must survive a network failure, including a restart during backoff.
+    if (a.op === 't1Mode' && a.mode === 'pause') {
+      check(this.status && this.status.epoch === a.epoch && this.status.state !== 'declined');
+      this.mode = 'pause';
+      this.n.run('INSERT OR REPLACE INTO t1Settings VALUES(?,?)', this.binding, this.mode);
+    }
+    return (this.pending = this.run(a).finally(() => {
+      this.pending = undefined;
+    }));
+  }
+  async close() {
+    this.stopped = true;
+    await this.pending;
+  }
+}

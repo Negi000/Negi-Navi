@@ -1,0 +1,155 @@
+diff --git a/docs/negi-navi-handoff.md b/docs/negi-navi-handoff.md
+new file mode 100644
+index 0000000..60b92dc
+--- /dev/null
++++ b/docs/negi-navi-handoff.md
+@@ -0,0 +1,38 @@
++# Navi と Task3 の接続試作
++
++対象は negi-teams-foundation の b209750。目的はメインPCの常時起動をやめても、依頼の受付と作業の再開場所を失わないこと。
++
++## いま試せること
++
++Coreと同じマシンの信頼できる作業環境で実行する。Node.js、npm ci 済みのソース、稼働中のCore、既存の EBI_AUTH_TOKEN と EBI_PORT（省略時8787）を使う。トークンを引数やモデルの入力に入れない。CLIは .env を自動読込しない。
++
++```sh
++node --import tsx scripts/negi-navi-status.ts <project-id> <task-uuid>
++node --import tsx --test test/naviStatus.test.ts test/task3ProjectSpace.test.ts test/task3ProjectFlow.test.ts
++```
++
++認証付きGETを127.0.0.1の既存detailルートへ1回だけ送る。応答には依頼本文や差分も含まれ得るため、処理はCore側で完結させる。出力は固定文言と状態、確認時刻・失効時刻、通知候補に限定した。既存のCookieは書込権限も持ち得る。Pi、Hermes、外部のツールには渡さない。常駐、外部送信、Task起動、受入、反映、電源操作は行わない。
++
++- review は「成果が届きました。確認してください」。固定検証がすべて合格でも受入にはしない。
++- accepted は「受入済み」。applied の確認前に元のプロジェクトへ反映したとは表示しない。
++- attention は手元の記録確認を促す。自動で再投入しない。
++- unknown は終了コード2。接続断、認証失敗、照合不一致を未実行や失敗と解釈しない。
++- notify は候補。送信側は同一Taskの同一状態を繰り返し通知しない。expiresAt 以降は「前回確認時」として扱い、現在の状態と混ぜない。
++
++## 次の試験を行う順序
++
++1. Windows Coreで実行ファイルの所在と固定された版を確認。接続復帰と新規実行可否は別々に記録する。保存済みレビュー1件を画面とCLIで突き合わせ、状態変更がないことを確認する。
++2. 開発機でPi側の受付を模擬する。SQLiteに一意の依頼ID、プロジェクト、作成時刻、送信状態、対応するTask IDを保存。Core停止中の入力は「受付済み・未送信」。応答喪失時は「要照合」とし、同じ依頼から2件作らない。対応付けが確定するまで新しい実行を開始しない。
++3. Core側から最小限の要約だけを私設ネットワーク経由で渡す。送信元、対象、重複、期限を検証する。実行権限はCore側に残し、成果物を渡すときは既存File Bridgeの利用者選択と出典を使う。
++4. PCの休止判断は通知と分ける。手動起動中、ユーザー使用中、保存中、照合中、他ジョブ実行中、状態不明なら休止しない。PCが眠っている間もレビューできるようにする場合は別途、表示用資料の保存範囲を決める。
++5. GPU専用起動を目指すなら、まずGN34でWindows x64版Coreの対応OS、実行パッケージ、保存先、ゲーム同時稼働の負荷を確認する。公開ゲームと同じ権限で動かさない。Piへの移植は保存排他、署名照合、プロセス隔離と停止、障害復旧の同等性を実証してから判断する。
++
++## 確認箇所
++
++- src/server/master/task3RuntimePackage.ts と task3ResidentPlannerRuntime.ts は Windows x64 を要求。
++- scripts/negi_master_storage_guard.py は Windows のハンドルを使用。Linuxでガードを飛ばさない。
++- src/server/orchestration/task3AuthoringHttp.ts はログイン、処理中の競合、詳細の検証を担当。
++- src/server/orchestration/task3ProjectSpace.ts の projectCompanionState を共有し、表示判断を一本化。
++- docs/negi-teams-progress-20261215.md の記録はWindows当時のもの。現行端末の接続状況は別途確認する。
++
++Linuxでの試験はHTTPハンドラーと合成した照合結果の組み合わせ。実Windowsの署名、モデルによる作業、Piでの動作を証明するものではない。
+diff --git a/scripts/negi-navi-status.ts b/scripts/negi-navi-status.ts
+new file mode 100644
+index 0000000..9897b4c
+--- /dev/null
++++ b/scripts/negi-navi-status.ts
+@@ -0,0 +1,47 @@
++// Run beside Core. Only the summary below may cross the machine boundary.
++import { pathToFileURL } from "node:url";
++import { projectCompanionState, type Task3ProjectSnapshot } from "../src/server/orchestration/task3ProjectSpace.ts";
++
++const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
++const schema = "negi-navi-status/1";
++const unknown = (reason: string) => ({ schema, key: "unknown", reason, notify: false });
++
++export async function observe(project: string, id: string, token: string, port: number) {
++  if (!uuid.test(id) || !project || !token || !Number.isInteger(port) || port < 1 || port > 65535)
++    return unknown("configuration");
++  const observedAt = new Date().toISOString(); // conservative: include the time it took to verify
++  try {
++    const res = await fetch(`http://127.0.0.1:${port}/api/task-plans/v3/${id}/detail`, {
++      method: "GET", redirect: "error", signal: AbortSignal.timeout(60000),
++      headers: { Cookie: "ebi_auth=" + encodeURIComponent(token), "Cache-Control": "no-store" },
++    });
++    if (!res.ok) {
++      await res.body?.cancel();
++      return unknown(res.status === 401 ? "login" : res.status === 409 ? "recheck" : "unavailable");
++    }
++    const { contract, execution } = await res.json() as Task3ProjectSnapshot;
++    if (contract?.schema !== "negi-task-authoring/3" || contract.id !== id ||
++        contract.planningReceipt?.projectId !== project || !uuid.test(contract.planningReceipt.requestId))
++      return unknown("identity");
++    if (execution !== null && (execution?.schema !== "negi-task3-execution-view/1" ||
++        execution.id !== id || contract.phase !== "registered" || !contract.registered ||
++        !/^[a-f0-9]{64}$/.test(contract.configSha256 ?? "") || execution.configSha256 !== contract.configSha256))
++      return unknown("mismatch");
++    if (!execution && !["draft","preparation-preview","prepared","approval-preview","approved"].includes(contract.phase))
++      return unknown("unverified");
++    const state = projectCompanionState({ contract, execution, observedAt });
++    if (state.key === "unknown") return unknown("unverified");
++    return { schema, observedAt, expiresAt: new Date(Date.parse(observedAt) + 120000).toISOString(),
++      key: state.key, label: state.label, next: state.next,
++      notify: ["review", "attention", "verification-wait"].includes(state.key) };
++  } catch {
++    return unknown("unavailable");
++  }
++}
++
++if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
++  const result = await observe(process.argv[2] ?? "", process.argv[3] ?? "",
++    process.env.EBI_AUTH_TOKEN ?? "", Number(process.env.EBI_PORT ?? 8787));
++  console.log(JSON.stringify(result));
++  if (result.key === "unknown") process.exitCode = 2;
++}
+diff --git a/test/naviStatus.test.ts b/test/naviStatus.test.ts
+new file mode 100644
+index 0000000..52b3b9a
+--- /dev/null
++++ b/test/naviStatus.test.ts
+@@ -0,0 +1,52 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { createServer } from "node:http";
++import { once } from "node:events";
++import { observe } from "../scripts/negi-navi-status.ts";
++import { createTask3AuthoringHttp } from "../src/server/orchestration/task3AuthoringHttp.ts";
++
++const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", requestId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
++const token = "private-token", configSha256 = "a".repeat(64);
++const contract = { schema: "negi-task-authoring/3", id, registered: true, phase: "registered",
++  planningReceipt: {projectId: "demo", requestId}, configSha256, objective: "private-objective" };
++const execution = { schema: "negi-task3-execution-view/1", id, configSha256, phase: "review",
++  review: {checks:[{passed:true, requirement:"private-test"}],canAccept:true} };
++type Args = Parameters<typeof createTask3AuthoringHttp>;
++const cases: [string,unknown,string,boolean][] = [
++  ["passing checks still require review", execution, "review", true],
++  ["accepted is distinct from applied", {...execution,phase:"accepted"}, "accepted",false],
++  ["application confirmed", {...execution,phase:"accepted",application:{application:{status:"applied"}}},"applied",false],
++  ["undo held", {...execution,phase:"accepted",application:{application:{status:"applied"},undo:{status:"held"}}},"attention",true],
++  ["result observed is saving", {...execution,phase:"running",nativeProgress:{phase:"result-observed"}},"saving",false],
++  ["missing execution",null,"unknown",false],
++  ["different task",{...execution,id:requestId},"unknown",false],
++  ["different config",{...execution,configSha256:"b".repeat(64)},"unknown",false],
++  ["unknown phase",{...execution,phase:"future"},"unknown",false],
++];
++for (const [title,run,expected,notify] of cases) test(title, async t => {
++  const service = {detail:async()=>({contract,execution:run})} as unknown as Args[0];
++  const handler = createTask3AuthoringHttp(service,{token},{readOnly:true,status:async()=>run} as unknown as Args[2]);
++  const requests:string[]=[];
++  const server=createServer(async(req,res)=>{
++    requests.push(req.method+" "+req.url);
++    await handler(req,res,new URL(req.url!,"http://localhost"));
++  });
++  server.listen(0,"127.0.0.1"); await once(server,"listening"); t.after(()=>{server.close()});
++  const address=server.address(); assert.ok(address && typeof address!=="string");
++  const result=await observe("demo",id,token,address.port);
++  assert.deepEqual(requests,["GET /api/task-plans/v3/"+id+"/detail"]);
++  assert.equal(result.key,expected);
++  assert.equal(result.notify,notify);
++  for(const secret of ["private-",configSha256,id,requestId]) assert.ok(!JSON.stringify(result).includes(secret));
++  if ("expiresAt" in result) assert.equal(Date.parse(result.expiresAt)-Date.parse(result.observedAt),120000);
++  assert.equal((await observe("other",id,token,address.port)).key,"unknown");
++  assert.equal((await observe("demo",id,"bad",address.port)).key,"unknown");
++});
++test("redirects never receive credentials", async t=>{
++  let calls=0;
++  const server=createServer((_req,res)=>{calls++; res.writeHead(302,{Location:"/other"});res.end()});
++  server.listen(0,"127.0.0.1");await once(server,"listening");t.after(()=>{server.close()});
++  const address=server.address();assert.ok(address&&typeof address!=="string");
++  assert.equal((await observe("demo",id,token,address.port)).key,"unknown");
++  assert.equal(calls,1);
++});

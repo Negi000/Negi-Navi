@@ -1,0 +1,26 @@
+{
+  "teams": "c48d0046d487a082acf44afc02352838cc48e60c",
+  "normal": {
+    "receiver": "test CLI",
+    "task": 1,
+    "delivery": "accepted",
+    "via": "chat",
+    "question": "色だけにしますか？",
+    "restart": true,
+    "reply": "色だけでお願いします。",
+    "report": "色の切替を確認。架空の歩数で2件成功。",
+    "requests": 1,
+    "answers": 1
+  },
+  "lostResponse": {
+    "receiver": "test CLI",
+    "task": 1,
+    "delivery": "unknown",
+    "question": "色だけにしますか？",
+    "restart": true,
+    "reply": "色だけでお願いします。",
+    "report": "色の切替を確認。架空の歩数で2件成功。",
+    "requests": 1,
+    "answers": 1
+  }
+}

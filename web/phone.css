@@ -1,0 +1,148 @@
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  background: #f6f8f4;
+  color: #153931;
+  margin: 0;
+  font:
+    16px/1.65 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 640px;
+  margin: auto;
+  padding: 18px 16px calc(28px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+header,
+.row,
+#chips {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+header {
+  border-bottom: 1px solid #dce6dc;
+  padding-bottom: 12px;
+}
+header b {
+  margin-right: auto;
+  color: #0b7058;
+  font-size: 19px;
+}
+button,
+select,
+textarea {
+  font: inherit;
+  max-width: 100%;
+  border: 1px solid #c6d6ce;
+  background: white;
+  color: inherit;
+  border-radius: 14px;
+  padding: 9px;
+  min-height: 44px;
+}
+button,
+select,
+summary {
+  cursor: pointer;
+  font-size: 14px;
+}
+button:disabled {
+  opacity: 0.54;
+}
+.primary {
+  background: #106852;
+  color: white;
+  border-color: #106852;
+  font-weight: bold;
+  padding-inline: 15px;
+}
+textarea,
+#topic {
+  width: 100%;
+  display: block;
+  margin: 5px 0 10px;
+}
+#engine {
+  margin-right: auto;
+}
+article,
+#thread p,
+#tasks p {
+  white-space: pre-wrap;
+  border-radius: 18px;
+  padding: 14px;
+  background: white;
+  box-shadow: 0 2px 8px #183a3010;
+}
+article {
+  margin: 18px 0;
+  background: #e2f0de;
+}
+#thread p {
+  width: fit-content;
+  max-width: 92%;
+}
+#thread .mine {
+  margin-left: auto;
+  background: #176b57;
+  color: white;
+}
+small,
+#status,
+label,
+#warning {
+  font-size: 13px;
+  color: #49665b;
+}
+form,
+details {
+  margin-top: 16px;
+}
+dialog {
+  width: min(94%, 520px);
+  border: 0;
+  border-radius: 22px;
+  color: inherit;
+  padding: 18px;
+}
+dialog::backdrop {
+  background: #082e2677;
+}
+h2 {
+  font-size: 20px;
+  margin: 0;
+}
+#chips button {
+  border-radius: 24px;
+  color: #106852;
+}
+#tasks details {
+  background: white;
+  border-radius: 16px;
+  padding: 12px;
+}
+#tasks summary {
+  font-weight: 600;
+  color: #106852;
+}
+#tasks button {
+  margin: 4px;
+}
+#tasks p {
+  background: #f5f8f4;
+  box-shadow: none;
+}
+#tasks p:last-child {
+  font-size: 14px;
+  color: #50675d;
+}
+#to {
+  overflow-wrap: anywhere;
+}

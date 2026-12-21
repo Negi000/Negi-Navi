@@ -1,0 +1,45 @@
+{
+  "name": "negi-navi-core",
+  "version": "0.29.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=24.14.0"
+  },
+  "scripts": {
+    "test:t1": "node scripts/participant-e2e.ts",
+    "test:teams": "node scripts/teams-roundtrip.ts",
+    "start": "node src/server.ts",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc --noEmit",
+    "demo": "node src/demo.ts",
+    "demo:spark": "node src/spark-demo.ts",
+    "demo:night": "node src/night-demo.ts",
+    "demo:partner": "node src/partner-demo.ts",
+    "demo:phone": "node src/spark-demo.ts --phone",
+    "demo:policy": "node src/policy-demo.ts",
+    "demo:daytime": "node src/daytime-demo.ts",
+    "demo:interests": "node src/interests-demo.ts",
+    "demo:research": "node src/research-demo.ts",
+    "demo:budget": "node src/budget-demo.ts",
+    "demo:opinions": "node src/opinions-demo.ts",
+    "simulate:life": "node src/life.ts",
+    "simulate:dialogue": "node src/dialogue-demo.ts",
+    "simulate:continuity": "node src/continuity-demo.ts",
+    "simulate:wishes": "node src/wishes-demo.ts",
+    "simulate:values": "node src/values-demo.ts",
+    "simulate:echoes": "node src/echoes-demo.ts",
+    "simulate:year": "node src/companion-year.ts",
+    "simulate:cost": "node src/cost-demo.ts",
+    "bench:pi": "node src/load-demo.ts",
+    "simulate": "node src/simulate.ts",
+    "demo:thinking": "node src/thinking-demo.ts",
+    "demo:progress": "node src/progress-demo.ts",
+    "demo:mobile": "node src/mobile-demo.ts",
+    "backup": "node src/backup.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "typescript": "5.9"
+  }
+}

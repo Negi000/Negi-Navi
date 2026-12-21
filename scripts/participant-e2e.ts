@@ -1,0 +1,234 @@
+// Real Teams T1 server and Navi management HTTP API. Test agents only, no models.
+import assert from 'node:assert/strict';
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
+import { Navi } from '../src/core.ts';
+import { Participant } from '../src/participant.ts';
+import { serve } from '../src/server.ts';
+
+const root = resolve(process.argv[2] ?? '../Negi-Teams-main');
+const folder = mkdtempSync(join(tmpdir(), 'navi-t1-'));
+async function listen(s: Server) {
+  s.listen(0, '127.0.0.1');
+  await once(s, 'listening');
+  const a = s.address();
+  assert(a && typeof a === 'object');
+  return a.port;
+}
+async function stop(s: Server) {
+  await new Promise<void>((ok) => s.close(() => ok()));
+}
+const x = createServer(),
+  y = createServer(),
+  main = await listen(x),
+  port = await listen(y);
+await stop(x);
+await stop(y);
+const env = {
+  HOME: folder,
+  PATH: process.env.PATH,
+  EBI_CONFIG_PATH: join(folder, 'none'),
+  EBI_IDLE_NOTIFY: 'off',
+  EBI_HOST: '127.0.0.1',
+  EBI_PORT: String(main),
+  EBI_PARTICIPANTS_DIR: join(folder, 't1'),
+  EBI_PARTICIPANTS_PORT: String(port),
+};
+const team = (file: string, ...args: string[]) =>
+  execFileSync(process.execPath, [join(root, file), ...args], { env, cwd: folder, encoding: 'utf8' });
+const admin = (...args: string[]) => team('dist/server/server/participants/admin.js', ...args);
+const peer = (op: string, data = {}) =>
+  JSON.parse(team('scripts/participant-client.mjs', 'peer', 'walk', op, JSON.stringify(data)));
+let child: ChildProcess;
+async function start() {
+  child = spawn(process.execPath, [join(root, 'dist/server/server/index.js')], {
+    env,
+    cwd: folder,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  for (let i = 0; i < 100; i++) {
+    if (child.exitCode != null) throw Error('Teams stopped');
+    if (
+      await fetch('http://127.0.0.1:' + port + '/participants/v1')
+        .then((r) => r.status === 404)
+        .catch(() => false)
+    )
+      return;
+    await wait(100);
+  }
+  throw Error('startup timeout');
+}
+async function halt() {
+  if (child && child.exitCode === null && !child.signalCode) {
+    const exit = once(child, 'exit');
+    child.kill();
+    await exit;
+  }
+}
+const project = 'ホーム';
+let now = Date.parse('2027-05-11T10:00:00+09:00');
+let n: Navi,
+  p: Participant,
+  server: Server,
+  base: string,
+  drop = '',
+  calls = 0;
+const key = (file: string) => readFileSync(join(folder, file), 'utf8').trim();
+async function boot(file = 'navi') {
+  n = new Navi(join(folder, 'navi.sqlite'), () => now);
+  p = new Participant(
+    n,
+    { project, remote: 'walk', agent: 'navi', port, token: key(file) },
+    async (url, init) => {
+      calls++;
+      const op = JSON.parse(String(init?.body)).op;
+      if (op === 'ack') assert(n.row('SELECT 1 FROM t1Inbox'));
+      const res = await fetch(url, init);
+      if (drop === op) {
+        drop = '';
+        await res.body?.cancel();
+        throw Error('lost response');
+      }
+      return res;
+    },
+  );
+  server = serve(n, undefined, undefined, undefined, p);
+  base = 'http://127.0.0.1:' + (await listen(server));
+  await p.tick();
+}
+async function shutdown() {
+  await stop(server);
+  await p.close();
+  n.close();
+}
+async function api(op: string, data: object = {}, expected = 200) {
+  const res = await fetch(base + '/api', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-Navi': '1' },
+    body: JSON.stringify({ project, op, ...data }),
+  });
+  const v = (await res.json()) as any;
+  assert.equal(res.status, expected, JSON.stringify(v).slice(0, 100));
+  return v;
+}
+const view = async () => (await api('view')).participant;
+const tick = async (minutes = 1) => {
+  now += minutes * 60000;
+  await p.tick();
+};
+const history: { at: string; state: string; reason: string }[] = [];
+async function state(s: string) {
+  const v = await view();
+  assert.equal(v.state, s, v.reason);
+  history.push({ at: new Date(now).toISOString(), state: s, reason: v.reason });
+  return v;
+}
+try {
+  for (const agent of ['navi', 'peer']) admin('invite', 'walk', agent, 'speak', '24', agent, 'design');
+  await start();
+  peer('accept', { requestId: 'join' });
+  await boot();
+  const { epoch } = await state('invited');
+  assert.equal((await api('view', { project: 'other' })).participant, null);
+  await api('t1Mode', { epoch, mode: 'auto' });
+  await state('active');
+  await api('focus', { minutes: 20 });
+  await tick();
+  await state('away');
+  const post = { topic: 'face', requestId: 'step', text: '歩数で表情を変えよう' };
+  peer('opinion', post);
+  assert.equal((await view()).items.length, 0);
+  await tick(21);
+  const item = (await state('active')).items[0];
+  assert.equal(item.body, post.text);
+  const proposal = { epoch, event: item.event, kind: 'navi', body: item.suggestion, confirm: true };
+  await api('t1Opinion', { ...proposal, body: '本人の秘密' }, 400);
+  drop = 'opinion';
+  await api('t1Opinion', proposal);
+  await shutdown();
+  await boot();
+  assert.equal((await view()).items.find((e: any) => e.event === item.event).navi, 1);
+  await api('t1Opinion', proposal);
+  await api('t1Opinion', { ...proposal, kind: 'owner', body: 'まずは色だけでお願いします。' });
+  const posts = peer('pull').events.filter((e: any) => e.actor === 'navi');
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].text, '【Naviの意見】' + item.suggestion);
+  assert.match(posts[1].text, /^【本人の意向】/);
+  await api('chat', { text: '今日は疲れた' });
+  await tick();
+  await state('away');
+  await api('chat', { text: '休憩終わり' });
+  await tick();
+  await state('away');
+  await tick(20);
+  await state('active');
+  now = Date.parse('2027-05-11T23:30:00+09:00');
+  await tick();
+  await state('away');
+  peer('opinion', { ...post, requestId: 'night', text: '色の見え方も試そう' });
+  await shutdown();
+  await halt();
+  await start();
+  await boot();
+  await state('away');
+  now = Date.parse('2027-05-12T10:00:00+09:00');
+  await tick();
+  await state('active');
+  assert.equal((await view()).items.length, 4);
+  await api('t1Mode', { epoch, mode: 'pause' });
+  await shutdown();
+  await boot();
+  await state('away');
+  await api('t1Mode', { epoch, mode: 'auto' });
+  await state('active');
+  await halt();
+  await tick();
+  assert((await view()).offline);
+  await api('t1Mode', { epoch, mode: 'pause' });
+  assert((await api('chat', { text: 'おはよう' })).answer);
+  await start();
+  await tick();
+  await state('away');
+  await api('t1Mode', { epoch, mode: 'auto' });
+  await state('away');
+  await tick(20);
+  await state('active');
+  admin('revoke', 'walk', 'navi');
+  await tick();
+  assert((await view()).offline);
+  const count = calls;
+  await tick(90);
+  assert.equal(calls, count);
+  await api('t1Opinion', proposal, 400);
+  await shutdown();
+  admin('invite', 'walk', 'navi', 'read', '24', 'new');
+  await boot('new');
+  const fresh = await state('invited');
+  assert.notEqual(fresh.epoch, epoch);
+  assert.equal(fresh.items.length, 0);
+  await api('t1Mode', { epoch, mode: 'auto' }, 400);
+  await api('t1Mode', { epoch: fresh.epoch, mode: 'decline' });
+  await state('declined');
+  console.log(
+    JSON.stringify(
+      {
+        history,
+        posts: posts.map((e: any) => e.text),
+        inboxAfterRestart: 4,
+        revokedStopped: true,
+        offlineChat: true,
+      },
+      null,
+      2,
+    ),
+  );
+} finally {
+  if (server!?.listening) await shutdown();
+  await halt();
+  rmSync(folder, { recursive: true, force: true });
+}

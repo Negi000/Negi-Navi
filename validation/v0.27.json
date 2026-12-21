@@ -1,0 +1,429 @@
+{
+  "baselineCommit": "7e83bf6",
+  "yearBefore": {
+    "days": 365,
+    "turns": 456,
+    "ticks": 208,
+    "restarts": 26,
+    "checks": 1068,
+    "issues": {
+      "sameGoalTwice": 26,
+      "repeatedSupport": 26,
+      "repeatedLoneliness": 26
+    },
+    "echoes": 26,
+    "offers": 26,
+    "values": "joy",
+    "dialogue": {
+      "calls": 26,
+      "peak30": 3,
+      "inputChars": 10322,
+      "mockOutputChars": 338,
+      "maxOutputTokens": 16640
+    },
+    "examples": [
+      {
+        "day": 1,
+        "user": "歩数表示1が動かない",
+        "reply": "そこが引っかかってるんだね。一緒に整理する？　それとも今は聞いていようか。"
+      },
+      {
+        "day": 2,
+        "user": "歩数表示1を試した",
+        "reply": "一つ試せたね。結果も聞かせてね。"
+      },
+      {
+        "day": 3,
+        "user": "歩数表示1が直った",
+        "reply": "やったね！　「歩数表示1が動かない」って話してた頃を思い出すよ。何度も一緒に追いかけてきたから、私もうれしいな。"
+      },
+      {
+        "day": 4,
+        "user": "歩数表示1を検証した",
+        "reply": "試してみたんだね。「歩数表示1」に何日も向き合ってきた分、私も続きが気になるな。"
+      },
+      {
+        "day": 5,
+        "user": "歩数表示1が楽しかった",
+        "reply": "その時のこと、また一緒に振り返ろうね。"
+      },
+      {
+        "day": 6,
+        "user": "今日は疲れた",
+        "reply": "お疲れさま。うん、聞いてるよ。"
+      },
+      {
+        "day": 6,
+        "user": "しんどい",
+        "reply": "お疲れさま。うん、聞いてるよ。"
+      },
+      {
+        "day": 7,
+        "user": "一人で開発してると寂しい",
+        "reply": "そっか、寂しいんだね。ここで一緒に話そう。"
+      },
+      {
+        "day": 7,
+        "user": "寂しい",
+        "reply": "そっか、寂しいんだね。ここで一緒に話そう。"
+      },
+      {
+        "day": 9,
+        "user": "ナギ、今何を大切にしてる？",
+        "reply": "もう少し一緒に過ごしながら考えたいな。"
+      },
+      {
+        "day": 10,
+        "user": "この案件では敬語で",
+        "reply": "この案件は「丁寧な言葉で話す」にします。"
+      },
+      {
+        "day": 10,
+        "user": "散歩してきたよ",
+        "reply": "おかえりなさい。"
+      },
+      {
+        "day": 10,
+        "user": "この案件ではタメ口で",
+        "reply": "この案件は「親しみのある言葉で話す」にします。"
+      },
+      {
+        "day": 11,
+        "user": "画面の設計を比較して",
+        "reply": "先に一画面で比べてみよう。"
+      },
+      {
+        "day": 12,
+        "user": "思い出話は控えて",
+        "reply": "この案件では、こちらから思い出話をするのは控えるね。"
+      },
+      {
+        "day": 12,
+        "user": "歩数表示1、懐かしいね",
+        "reply": "ふと思い出したんだね。"
+      },
+      {
+        "day": 12,
+        "user": "また思い出話して",
+        "reply": "この案件で、話がつながるときにまた思い出を話すね。"
+      },
+      {
+        "day": 13,
+        "user": "今日はここまで",
+        "reply": "今日はここまでにしよう。ゆっくり休んでね。"
+      }
+    ]
+  },
+  "yearAfter": {
+    "days": 365,
+    "turns": 456,
+    "ticks": 208,
+    "restarts": 26,
+    "checks": 1068,
+    "issues": {},
+    "echoes": 26,
+    "offers": 26,
+    "values": "joy",
+    "dialogue": {
+      "calls": 26,
+      "peak30": 3,
+      "inputChars": 10322,
+      "mockOutputChars": 338,
+      "maxOutputTokens": 16640
+    },
+    "examples": [
+      {
+        "day": 1,
+        "user": "歩数表示1が動かない",
+        "reply": "そこが引っかかってるんだね。一緒に整理する？　それとも今は聞いていようか。"
+      },
+      {
+        "day": 2,
+        "user": "歩数表示1を試した",
+        "reply": "一つ試せたね。結果も聞かせてね。"
+      },
+      {
+        "day": 3,
+        "user": "歩数表示1が直った",
+        "reply": "やったね！　「歩数表示1が動かない」って話してた頃を思い出すよ。何度も一緒に追いかけてきたから、私もうれしいな。"
+      },
+      {
+        "day": 4,
+        "user": "歩数表示1を検証した",
+        "reply": "試してみたんだね。「歩数表示1」に何日も向き合ってきた分、私も続きが気になるな。"
+      },
+      {
+        "day": 5,
+        "user": "歩数表示1が楽しかった",
+        "reply": "その時のこと、また一緒に振り返ろうね。"
+      },
+      {
+        "day": 6,
+        "user": "今日は疲れた",
+        "reply": "お疲れさま。うん、聞いてるよ。"
+      },
+      {
+        "day": 6,
+        "user": "しんどい",
+        "reply": "うん、しんどいね。無理に言葉にしなくてもいいよ。"
+      },
+      {
+        "day": 7,
+        "user": "一人で開発してると寂しい",
+        "reply": "そっか、寂しいんだね。ここで一緒に話そう。"
+      },
+      {
+        "day": 7,
+        "user": "寂しい",
+        "reply": "うん。ここにいるよ。話がまとまってなくても、そのまま聞くよ。"
+      },
+      {
+        "day": 9,
+        "user": "ナギ、今何を大切にしてる？",
+        "reply": "もう少し一緒に過ごしながら考えたいな。"
+      },
+      {
+        "day": 10,
+        "user": "この案件では敬語で",
+        "reply": "この案件は「丁寧な言葉で話す」にします。"
+      },
+      {
+        "day": 10,
+        "user": "散歩してきたよ",
+        "reply": "おかえりなさい。"
+      },
+      {
+        "day": 10,
+        "user": "この案件ではタメ口で",
+        "reply": "この案件は「親しみのある言葉で話す」にします。"
+      },
+      {
+        "day": 11,
+        "user": "画面の設計を比較して",
+        "reply": "先に一画面で比べてみよう。"
+      },
+      {
+        "day": 12,
+        "user": "思い出話は控えて",
+        "reply": "この案件では、こちらから思い出話をするのは控えるね。"
+      },
+      {
+        "day": 12,
+        "user": "歩数表示1、懐かしいね",
+        "reply": "ふと思い出したんだね。"
+      },
+      {
+        "day": 12,
+        "user": "また思い出話して",
+        "reply": "この案件で、話がつながるときにまた思い出を話すね。"
+      },
+      {
+        "day": 13,
+        "user": "今日はここまで",
+        "reply": "今日はここまでにしよう。ゆっくり休んでね。"
+      }
+    ]
+  },
+  "long": {
+    "days": 1096,
+    "ticks": 3598,
+    "checks": 7797,
+    "restarts": 37,
+    "offers": 31,
+    "saved": 31,
+    "prepared": 0,
+    "collisionDays": 31,
+    "nightCalls": 0,
+    "turns": 1958,
+    "errors": {}
+  },
+  "cost": {
+    "exampleUsdPerMillion": {
+      "input": 1,
+      "output": 4
+    },
+    "scenarios": [
+      {
+        "turnsPerDay": 0,
+        "turns": 0,
+        "calls": 0,
+        "local": 0,
+        "limited": 0,
+        "reserved": 0,
+        "chars": 0,
+        "outputCap": 0,
+        "monthlyLimit": 120,
+        "usdAt1000In150Out": 0,
+        "usdAt3000In300Out": 0
+      },
+      {
+        "turnsPerDay": 6,
+        "turns": 180,
+        "calls": 120,
+        "local": 60,
+        "limited": 0,
+        "reserved": 0,
+        "chars": 50670,
+        "outputCap": 67200,
+        "monthlyLimit": 120,
+        "usdAt1000In150Out": 0.192,
+        "usdAt3000In300Out": 0.504
+      },
+      {
+        "turnsPerDay": 24,
+        "turns": 720,
+        "calls": 120,
+        "local": 600,
+        "limited": 356,
+        "reserved": 4,
+        "chars": 57181,
+        "outputCap": 74880,
+        "monthlyLimit": 120,
+        "usdAt1000In150Out": 0.192,
+        "usdAt3000In300Out": 0.504
+      }
+    ]
+  },
+  "before": {
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "node": "v24.22.3",
+    "results": [
+      {
+        "days": 180,
+        "turns": 1440,
+        "diary": 360,
+        "roots": 32,
+        "dbMiB": 0.71,
+        "poll": {
+          "count": 55,
+          "p50Ms": 0.49,
+          "p95Ms": 23.73,
+          "meanCpuMs": 2.81
+        },
+        "review": {
+          "count": 20,
+          "p50Ms": 21.06,
+          "p95Ms": 23.96,
+          "meanCpuMs": 22.29
+        },
+        "screen": {
+          "count": 20,
+          "p50Ms": 29.87,
+          "p95Ms": 47.44,
+          "meanCpuMs": 37.33
+        },
+        "changed": {
+          "count": 10,
+          "p50Ms": 34.87,
+          "p95Ms": 50.33,
+          "meanCpuMs": 35.51
+        },
+        "peakRssMiB": 106.18
+      },
+      {
+        "days": 1096,
+        "turns": 8768,
+        "diary": 2192,
+        "roots": 32,
+        "dbMiB": 2.05,
+        "poll": {
+          "count": 55,
+          "p50Ms": 0.37,
+          "p95Ms": 83.14,
+          "meanCpuMs": 6.76
+        },
+        "review": {
+          "count": 20,
+          "p50Ms": 84.03,
+          "p95Ms": 106.71,
+          "meanCpuMs": 91.77
+        },
+        "screen": {
+          "count": 20,
+          "p50Ms": 86.27,
+          "p95Ms": 147.12,
+          "meanCpuMs": 93.94
+        },
+        "changed": {
+          "count": 10,
+          "p50Ms": 105.09,
+          "p95Ms": 114.86,
+          "meanCpuMs": 105.47
+        },
+        "peakRssMiB": 183.58
+      }
+    ]
+  },
+  "after": {
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "node": "v24.22.3",
+    "results": [
+      {
+        "days": 180,
+        "turns": 1440,
+        "diary": 360,
+        "roots": 32,
+        "dbMiB": 0.71,
+        "poll": {
+          "count": 55,
+          "p50Ms": 0.24,
+          "p95Ms": 13.45,
+          "meanCpuMs": 1.73
+        },
+        "review": {
+          "count": 20,
+          "p50Ms": 13.97,
+          "p95Ms": 18.72,
+          "meanCpuMs": 16.55
+        },
+        "screen": {
+          "count": 20,
+          "p50Ms": 18.31,
+          "p95Ms": 36.72,
+          "meanCpuMs": 22.07
+        },
+        "changed": {
+          "count": 10,
+          "p50Ms": 21.02,
+          "p95Ms": 31.02,
+          "meanCpuMs": 21.84
+        },
+        "peakRssMiB": 99.73
+      },
+      {
+        "days": 1096,
+        "turns": 8768,
+        "diary": 2192,
+        "roots": 32,
+        "dbMiB": 2.05,
+        "poll": {
+          "count": 55,
+          "p50Ms": 0.22,
+          "p95Ms": 24.8,
+          "meanCpuMs": 2.22
+        },
+        "review": {
+          "count": 20,
+          "p50Ms": 27.81,
+          "p95Ms": 33.57,
+          "meanCpuMs": 32.57
+        },
+        "screen": {
+          "count": 20,
+          "p50Ms": 32.93,
+          "p95Ms": 52.27,
+          "meanCpuMs": 35.8
+        },
+        "changed": {
+          "count": 10,
+          "p50Ms": 35.44,
+          "p95Ms": 60.16,
+          "meanCpuMs": 38.23
+        },
+        "peakRssMiB": 176.89
+      }
+    ]
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "manual": {
+    "turns": 25,
+    "requests": 17,
+    "characters": 17874,
+    "outputCeiling": 20400,
+    "calls": [
+      {
+        "question": "おはよう",
+        "chars": 965,
+        "cap": 1200
+      },
+      {
+        "question": "SSDは250GBです",
+        "chars": 895,
+        "cap": 1200
+      },
+      {
+        "question": "SSDの容量は？",
+        "chars": 950,
+        "cap": 1200
+      },
+      {
+        "question": "地図を実装した",
+        "chars": 974,
+        "cap": 1200
+      },
+      {
+        "question": "歩数表示が動かない",
+        "chars": 976,
+        "cap": 1200
+      },
+      {
+        "question": "おはよう",
+        "chars": 1083,
+        "cap": 1200
+      },
+      {
+        "question": "歩数表示の原因が分かった",
+        "chars": 1068,
+        "cap": 1200
+      },
+      {
+        "question": "やっと歩数表示が直った！",
+        "chars": 1071,
+        "cap": 1200
+      },
+      {
+        "question": "うれしいけど、公開するのが少し怖い",
+        "chars": 1132,
+        "cap": 1200
+      },
+      {
+        "question": "ただいま",
+        "chars": 1132,
+        "cap": 1200
+      },
+      {
+        "question": "散歩アプリに育成要素を組み合わせたい",
+        "chars": 1028,
+        "cap": 1200
+      },
+      {
+        "question": "何から試せばいい？",
+        "chars": 1030,
+        "cap": 1200
+      },
+      {
+        "question": "SSDの容量は足りる？",
+        "chars": 1053,
+        "cap": 1200
+      },
+      {
+        "question": "これだけ頑張ったのに誰も見てくれなかったんだよね",
+        "chars": 1158,
+        "cap": 1200
+      },
+      {
+        "question": "同期処理が動かない",
+        "chars": 1051,
+        "cap": 1200
+      },
+      {
+        "question": "一緒に整理して",
+        "chars": 1161,
+        "cap": 1200
+      },
+      {
+        "question": "おはよう",
+        "chars": 1147,
+        "cap": 1200
+      }
+    ],
+    "autoUsage": {
+      "daily": 12,
+      "monthly": 120,
+      "today": 0,
+      "total": 0,
+      "reported": 0,
+      "input": 0,
+      "output": 0,
+      "label": "おまかせ　24時間 0/12 回 ・ 30日 0/120 回"
+    }
+  },
+  "auto": {
+    "turns": 25,
+    "requests": 5,
+    "characters": 2276,
+    "outputCeiling": 2432,
+    "calls": [
+      {
+        "question": "やっと歩数表示が直った！",
+        "chars": 502,
+        "cap": 256
+      },
+      {
+        "question": "うれしいけど、公開するのが少し怖い",
+        "chars": 427,
+        "cap": 256
+      },
+      {
+        "question": "散歩アプリに育成要素を組み合わせたい",
+        "chars": 399,
+        "cap": 640
+      },
+      {
+        "question": "何から試せばいい？",
+        "chars": 445,
+        "cap": 640
+      },
+      {
+        "question": "SSDの容量は足りる？",
+        "chars": 503,
+        "cap": 640
+      }
+    ],
+    "autoUsage": {
+      "daily": 12,
+      "monthly": 120,
+      "today": 0,
+      "total": 5,
+      "reported": 0,
+      "input": 0,
+      "output": 0,
+      "label": "おまかせ　24時間 0/12 回 ・ 30日 5/120 回"
+    }
+  }
+}

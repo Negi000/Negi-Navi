@@ -1,0 +1,15 @@
+[Unit]
+Description=Negi-Navi personal assistant
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Negi-Navi
+ExecStart=/usr/bin/env node src/server.ts
+EnvironmentFile=-%h/.config/negi-navi.env
+Restart=on-failure
+RestartSec=15
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target
