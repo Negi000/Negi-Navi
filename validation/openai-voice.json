@@ -1,0 +1,104 @@
+{
+  "before": {
+    "gpt-6-luna": {
+      "requests": 40,
+      "accepted": 40,
+      "failed": 0,
+      "micros": 3626,
+      "firstPersonMatches": 8,
+      "tiredMemo": 3,
+      "celebrateQuestion": 4,
+      "listenQuestion": 0,
+      "distinct": 40
+    },
+    "gpt-6.2-sol": {
+      "requests": 40,
+      "accepted": 40,
+      "failed": 0,
+      "micros": 52810,
+      "firstPersonMatches": 8,
+      "tiredMemo": 4,
+      "celebrateQuestion": 4,
+      "listenQuestion": 0,
+      "distinct": 37
+    },
+    "gpt-6.3-astra": {
+      "requests": 40,
+      "accepted": 40,
+      "failed": 0,
+      "micros": 200400,
+      "firstPersonMatches": 8,
+      "tiredMemo": 2,
+      "celebrateQuestion": 4,
+      "listenQuestion": 0,
+      "distinct": 39
+    }
+  },
+  "after": {
+    "gpt-6-luna": {
+      "requests": 40,
+      "accepted": 40,
+      "failed": 0,
+      "micros": 3689,
+      "firstPersonMatches": 8,
+      "tiredMemo": 0,
+      "celebrateQuestion": 0,
+      "listenQuestion": 0,
+      "distinct": 39
+    },
+    "gpt-6.2-sol": {
+      "requests": 40,
+      "accepted": 40,
+      "failed": 0,
+      "micros": 57370,
+      "firstPersonMatches": 8,
+      "tiredMemo": 0,
+      "celebrateQuestion": 0,
+      "listenQuestion": 0,
+      "distinct": 38
+    },
+    "gpt-6.3-astra": {
+      "requests": 40,
+      "accepted": 40,
+      "failed": 0,
+      "micros": 225600,
+      "firstPersonMatches": 8,
+      "tiredMemo": 0,
+      "celebrateQuestion": 0,
+      "listenQuestion": 0,
+      "distinct": 38
+    }
+  },
+  "followup": {
+    "gpt-6-luna": {
+      "requests": 8,
+      "accepted": 8,
+      "failed": 0,
+      "micros": 728,
+      "requestedQuestion": 2,
+      "restMemo": 0,
+      "empathyQuestion": 0,
+      "distinct": 8
+    },
+    "gpt-6.2-sol": {
+      "requests": 8,
+      "accepted": 8,
+      "failed": 0,
+      "micros": 11722,
+      "requestedQuestion": 2,
+      "restMemo": 0,
+      "empathyQuestion": 0,
+      "distinct": 8
+    },
+    "gpt-6.3-astra": {
+      "requests": 8,
+      "accepted": 8,
+      "failed": 0,
+      "micros": 47040,
+      "requestedQuestion": 2,
+      "restMemo": 0,
+      "empathyQuestion": 0,
+      "distinct": 8
+    }
+  }
+}

@@ -339,3 +339,32 @@ test('OpenAI reasoning effort is explicit, scoped to model consent, and sent wit
     answer,
   );
 });
+
+test('respect conversational opt-outs before sending to a model, but keep invitations to listen', (t) => {
+  const { n } = fixture(t, async () => answer);
+  const request = (body: string) => teamPrompt(n, project, agent, '@navi #AI ' + body);
+  for (const body of [
+    '返信はしなくていいよ',
+    '返事はいらないよ',
+    'レス不要です',
+    '反応しないでね',
+    '返信は、不要です',
+    '返事なしでお願いします',
+    '返信しなくて大丈夫です',
+    '返答は要りません',
+    '読むだけで大丈夫です',
+    '今はそっとしておいて',
+    '返信しなくてもいいです',
+  ]) {
+    assert.equal(request(body), undefined, body);
+  }
+  for (const body of [
+    '解決策はいらないから話を聞いてほしい',
+    '返信は明日でもいい？',
+    'ワイヤレス不要で使える？',
+    '資料を読むだけで大丈夫ですか？',
+  ]) {
+    assert.equal(request(body)?.input, body);
+  }
+  assert.match(request('お祝いして')!.instructions, /聞いてほしい/);
+});

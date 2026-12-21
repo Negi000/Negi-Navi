@@ -1,3 +1,4 @@
+import { voiceCases, followupCases } from './voice-cases.ts';
 import { Navi } from '../src/core.ts';
 import { teamModel, teamPrompt, terms, infer } from '../src/team-model.ts';
 import { ValidationBudget } from './validation-budget.ts';
@@ -66,8 +67,17 @@ if (process.argv.includes('--list')) {
 }
 async function benchmark() {
   const live = process.argv.includes('--live');
-  const names = process.argv.slice(2).filter((x) => x !== '--live');
-  const selected = names.length ? [...new Set(names)] : current;
+  const followup = process.argv.includes('--followup');
+  const voice = followup || process.argv.includes('--voice');
+  const names = process.argv.slice(2).filter((x) => x !== '--live' && x !== '--voice' && x !== '--followup');
+  const topics: [string, string, RegExp?, RegExp?][] = voice
+    ? Object.entries(followup ? followupCases : voiceCases)
+    : cases;
+  const selected = names.length
+    ? [...new Set(names)]
+    : voice
+      ? current.filter((m) => m !== 'gpt-6.1-terra')
+      : current;
   const n = new Navi(':memory:');
 
   const models = selected.map((name) => {
@@ -86,21 +96,21 @@ async function benchmark() {
   const tasks: {
     round: number;
     topic: string;
-    a: RegExp;
-    b: RegExp;
+    a?: RegExp;
+    b?: RegExp;
     prompt: NonNullable<ReturnType<typeof teamPrompt>>;
     m: (typeof models)[number];
   }[] = [];
-  for (let round = 0; round < 2; round++) {
-    for (let k = 0; k < cases.length; k++) {
-      const [topic, text, a, b] = cases[k];
+  for (let round = 0; round < (voice && !followup ? 4 : 2); round++) {
+    for (let k = 0; k < topics.length; k++) {
+      const [topic, text, a, b] = topics[k];
       n.command('試験', {
         op: 'profile',
         profile: {
           ...n.profile(),
-          first: topic === 'casual' ? '僕' : '私',
-          character: round ? '慎重な相棒' : '好奇心旺盛',
-          tone: round ? 'polite' : 'casual',
+          first: (voice ? round % 2 === 0 : topic === 'casual') ? '僕' : '私',
+          character: round % 2 ? '慎重な相棒' : '好奇心旺盛',
+          tone: round % 2 ? 'polite' : 'casual',
         },
       });
       const prompt = teamPrompt(n, '試験', 'navi', '@navi #AI ' + text);
@@ -114,7 +124,7 @@ async function benchmark() {
   n.close();
   const max = tasks.reduce((sum, t) => sum + terms(t.m).run, 0);
   console.log(JSON.stringify({ live, max, requests: tasks.length, budget: budget.status() }));
-  if (max > 2_000_000) throw Error('Batch maximum exceeded');
+  if (max > (voice ? 4_000_000 : 2_000_000)) throw Error('Batch maximum exceeded');
   let next = 0;
   const stopped = new Set<string>();
   async function worker() {
@@ -144,14 +154,16 @@ async function benchmark() {
           usage,
           failed,
           reply: reply ?? null,
-          hit: !!reply && a.test(reply) && b.test(reply),
+          hit: a && b ? !!reply && a.test(reply) && b.test(reply) : undefined,
         }),
       );
     }
   }
   try {
     if (live) {
-      const results = await Promise.allSettled([worker(), worker()]);
+      const results = await Promise.allSettled(
+        voice ? [worker(), worker(), worker(), worker()] : [worker(), worker()],
+      );
       for (const r of results) if (r.status === 'rejected') throw r.reason;
     }
     console.log(JSON.stringify({ end: budget.status() }));
