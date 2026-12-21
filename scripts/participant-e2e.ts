@@ -247,6 +247,57 @@ try {
     assert.equal(list[0].state,'cancelled');
     assert.equal(list[0].goal,content.goal);
     console.log('T2 lost submit, restart, lookup, local deletion and lost cancellation passed.');
+    const meetings = (action: string, fields = {}, code = 200) =>
+      api('t2Meeting', { action, epoch, ...fields }, code).then((x) => x.value);
+    const agendaId = peer('submitAgenda', {
+      requestId: 'discuss',
+      revision: 1,
+      goal: '歩数で表情を変える',
+      later: '位置情報',
+      success: '架空の歩数で動く',
+    }).agendaId;
+    const manage = (op: string, input: object) =>
+      JSON.parse(
+        team('dist/server/server/participants/meeting-admin.js', op, 'walk', agendaId, JSON.stringify(input)),
+      );
+    admin('invite', 'walk', 'third', 'speak', '24', 'third', 'design');
+    const third = (op: string, data: object) =>
+      JSON.parse(team('scripts/participant-client.mjs', 'third', 'walk', op, JSON.stringify(data)));
+    third('accept', { requestId: 'join' });
+    manage('open', {
+      agents: ['navi', 'peer', 'third'],
+      turns: 5,
+      seconds: 600,
+      micros: 0,
+      ownerRequired: false,
+    });
+    assert.equal((await meetings('list'))[0].agendaId, agendaId);
+    const decision = { agendaId, requestId: 'join-meeting', confirm: true };
+    await meetings('decide', { ...decision, confirm: false }, 400);
+    assert.equal(await meetings('decide', decision), 'joined');
+    const text = (await meetings('minutes', { agendaId })).suggestion;
+    await meetings('speak', { ...decision, text: 'private', requestId: 'say' }, 400);
+    assert.equal(await meetings('speak', { ...decision, text, requestId: 'say' }), 'sent');
+    await shutdown();
+    for (const speaker of [peer, third])
+      speaker('meetingReply', { agendaId, requestId: 'join-meeting', answer: 'joined' });
+    peer('meetingSpeak', { agendaId, requestId: 'first-turn', kind: 'opinion', text: '1000歩で笑顔に' });
+    third('meetingSpeak', {
+      agendaId,
+      requestId: 'second-turn',
+      kind: 'objection',
+      text: '0歩に戻す試験も必要',
+    });
+    const minutes = manage('close', { outcome: 'decision', note: '0歩と1000歩を比較' });
+    await boot();
+    const restored = await meetings('minutes', { agendaId });
+    assert.equal(restored.reason, 'decision');
+    assert.equal(restored.note, minutes.note);
+    assert.deepEqual(restored.entries, minutes.entries);
+    assert.equal(restored.entries[2].kind, 'objection');
+    console.log(
+      'T2 meeting participants continued while Navi was offline and minutes matched after restart.',
+    );
   }
   await api('focus', { minutes: 20 });
   await tick();

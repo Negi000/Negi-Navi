@@ -1,3 +1,4 @@
+import { teamMeeting } from './team-meeting.ts';
 import {agenda,agendaSchema} from './team-agenda.ts';
 import { teamModel } from './team-model.ts';
 import { TeamActivity, ActivityRejected, type ActivityConfig } from './team-activity.ts';
@@ -20,7 +21,16 @@ type Config = {
   activity?: ActivityConfig;
 };
 type State = 'invited' | 'active' | 'away' | 'declined';
-type Status = { agendaVersion?: number; state: State; epoch: string; access: 'read' | 'speak'; cursor: number; expiresAt: number };
+type Status = {
+  meetingVersion?: number;
+  meetingInvites?: number;
+  agendaVersion?: number;
+  state: State;
+  epoch: string;
+  access: 'read' | 'speak';
+  cursor: number;
+  expiresAt: number;
+};
 class Denied extends Error {}
 class Incompatible extends Error {}
 function valid(test: unknown): asserts test {
@@ -124,6 +134,7 @@ export class Participant {
                   : '自律返信の権限・チャンネル・対応版を確認してください。',
       );
     }
+    if (op.startsWith('meeting') && r.status===409) throw new InputError('会議の状況が変わりました。議事録を再確認してください。');
     if (r.status === 401 || r.status === 403) throw new Denied();
     if (r.status === 400 || r.status === 404) throw new Incompatible();
     if (!r.ok) throw new Error();
@@ -266,6 +277,8 @@ export class Participant {
       epoch: s?.epoch,
       access: s?.access,
       mode: this.mode,
+      meetingVersion:s?.meetingVersion,
+      meetingInvites:s?.meetingInvites,
       agendaVersion: s?.agendaVersion,
       agendas: s ? this.n.rows('SELECT draft,plan,revision,submissionId,agendaId,state,reason FROM t2Submissions WHERE binding=? ORDER BY rowid DESC',this.binding) : [],
       activity: this.activity?.view(),
@@ -326,6 +339,27 @@ export class Participant {
     const s = await this.identify();
     if (a) {
       check(a.epoch === s.epoch, '参加情報が変わりました。再確認してください。');
+      if (a.op === 't2Meeting') {
+        check(s.meetingVersion === 1, '接続先は会議に未対応です。');
+        const available = () =>
+          !this.stopped &&
+          s.access === 'speak' &&
+          s.state === 'active' &&
+          this.mode === 'auto' &&
+          this.decide().join;
+        try {
+          return await teamMeeting(
+            a,
+            available,
+            (id) =>
+              !!this.n.row('SELECT 1 FROM t2Submissions WHERE binding=? AND agendaId=?', this.binding, id),
+            (op, fields) => this.call(op, fields),
+          );
+        } catch (e) {
+          if (e instanceof Incompatible) throw new InputError('Teams の会議と招待を確認してください。');
+          throw e;
+        }
+      }
       if (a.op === 't2Agenda') {
         check(s.agendaVersion===1,'この Teams は議題受付に未対応です。');
         check(s.access==='speak' && s.state==='active' && this.mode==='auto' && this.decide().join,'発言権限と参加状態を確認してください。');
@@ -382,7 +416,7 @@ export class Participant {
       this.error = '';
       this.failures = 0;
       // No membership heartbeat is needed after declining. A new credential needs a restart.
-      if (a?.op !== 't1Space') this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
+      if (a?.op !== 't1Space' && a?.op !== 't2Meeting') this.due = this.status?.state === 'declined' ? Infinity : this.n.now() + 30000;
       return msg;
     } catch (e) {
       if (e instanceof Denied || e instanceof Incompatible) {
@@ -400,7 +434,7 @@ export class Participant {
         this.error = 'Teamsとの通信を確認できません。個人の会話は続けられます。';
         this.due = this.n.now() + Math.min(300000, 5000 * 2 ** this.failures++);
       }
-      if (a?.op === 't1Space' || a?.op === 't2Agenda') throw new InputError(this.error + ' 操作結果は未確認です。');
+      if (a?.op === 't2Meeting' || a?.op === 't1Space' || a?.op === 't2Agenda') throw new InputError(this.error + ' 操作結果は未確認です。');
       return this.error + (a?.op === 't1Opinion' ? ' 送信は未確認です。' : '');
     }
   }

@@ -1,3 +1,4 @@
+import { openMeetings } from './team-meeting.js';
 import { openSpace } from './team-space.js';
 import qrcode from './vendor/qrcode.js';
 const $ = (id) => document.getElementById(id);
@@ -909,6 +910,8 @@ function participantPanel() {
   }
   if (!x.offline && x.state === 'active' && x.mode === 'auto')
     controls += btn('チャットスペースを開く', 't1Space');
+  if (writable && x.meetingVersion === 1)
+    controls += btn('会議と議事録' + (x.meetingInvites ? '（招待 ' + Number(x.meetingInvites) + '件）' : ''), 't2Meeting');
   if (x.agendas?.length) controls += `<details><summary>議題の提出履歴（${x.agendas.length}）</summary>
     ${x.agendas.map(r => card(`試作案 #${r.plan} ／ 第${r.revision}版　${agendaLabels[r.state]}
     <p>要求ID　${esc(r.submissionId)}</p>
@@ -1222,6 +1225,7 @@ document.addEventListener('click', async (e) => {
       } finally { await show(); }
       return;
     }
+    if (op === 't2Meeting') return openMeetings(v.participant, call);
     if (op === 't1Space') return openSpace(v.participant, call);
     if (op === 't1Activity') {
       const { epoch, remote, agent, activity: { channel, limit, pricing } } = v.participant;
