@@ -10,6 +10,7 @@
     "trial:openai": "node --use-env-proxy scripts/openai-trial.ts",
     "bench:openai": "node --use-env-proxy scripts/openai-benchmark.ts",
     "bench:dialogue": "node --use-env-proxy scripts/openai-dialogue.ts",
+    "bench:corrections": "node --use-env-proxy scripts/openai-corrections.ts",
     "report:voice": "node scripts/voice-report.ts",
     "simulate:voice": "node scripts/voice-replay.ts",
     "bench:efficiency": "node --use-env-proxy scripts/openai-efficiency.ts",
