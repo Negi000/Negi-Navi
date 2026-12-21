@@ -555,3 +555,10 @@ dialog.team-space { width: min(94vw, 680px); padding: 18px; }
 .space-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
 .team-space [role=status] { font-size: 13px; color: #45675b; margin: 8px 0; }
 .team-space[aria-busy] button { opacity: .65; cursor: wait; }
+.quote-picker { max-height: 90dvh; overflow-y: auto; }
+.quote-picker .space-feed { max-height: 30dvh; margin-block: 12px; }
+.quote-picker label { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-bottom: 1px solid #d4e2d9; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote-picker label:has(:checked) { background: #e7f5ef; }
+.quote-picker input[type=checkbox] { flex:none; width:18px; height:18px; margin:2px 0; accent-color:#126451; }
+.quote-picker > input { width:100%; margin-bottom:10px; }
+.quote-picker .quote-alert { background:#fff1d9; color:#733808; padding:10px; border-radius:8px; }

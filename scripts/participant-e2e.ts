@@ -89,7 +89,10 @@ async function boot(file = 'navi', autonomous = false) {
       calls++;
       const op = JSON.parse(String(init?.body)).op;
       if (op === 'ack') assert(n.row('SELECT 1 FROM t1Inbox'));
-      const res = await fetch(url, init);
+      // Synchronous peer CLI calls can outlast the server's idle socket timeout.
+      const headers = new Headers(init?.headers);
+      headers.set('connection', 'close');
+      const res = await fetch(url, { ...init, headers });
       if (drop === op) {
         drop = '';
         await res.body?.cancel();
@@ -110,7 +113,7 @@ async function shutdown() {
 async function api(op: string, data: object = {}, expected = 200) {
   const res = await fetch(base + '/api', {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'X-Navi': '1' },
+    headers: { 'content-type': 'application/json', 'X-Navi': '1', connection: 'close' },
     body: JSON.stringify({ project, op, ...data }),
   });
   const v = (await res.json()) as any;
@@ -141,6 +144,32 @@ try {
   const space = (action: string, data = {}, code = 200) =>
     api('t1Space', { epoch, channel: 'ideas', action, ...data }, code).then(r => r.value);
   if (process.argv.includes('--space')) {
+    const channel = 'general';
+    const rootText = '集合は中庭';
+    const q = peer('post', { channel, text: rootText, requestId: 'quote-root' }).seq;
+    const selection = { channel, thread: q, seqs: [q], question: '集合場所は？' };
+    await space('quotes', selection, 400);
+    peer('quotePermit', { requestId: 'grant', channel, text: rootText, seq: q, recipient: 'navi' });
+    const change = peer('post', {
+      requestId: 'correction',
+      channel,
+      thread: q,
+      text: '訂正。図書室です',
+    }).seq;
+    const preview = await space('quotes', selection);
+    assert.equal(preview.omitted.corrections, 1);
+    assert(!JSON.stringify(preview).includes('図書室'));
+    peer('quotePermit', {
+      requestId: 'second',
+      channel,
+      text: '訂正。図書室です',
+      seq: change,
+      recipient: 'navi',
+    });
+    assert.equal((await space('quotes', { ...selection, seqs: [q, change] })).omitted.total, 0);
+    peer('quoteRevoke', { requestId: 'withdraw', seq: q, recipient: 'navi' });
+    await space('quotes', selection, 400);
+    await state('active');
     const { seq } = peer('post', { requestId: 'spring', channel: 'ideas', text: '@navi 歩数で表情を変えよう' });
     const page = await space('history', { thread: seq });
     assert.equal(page.root.unread, true);

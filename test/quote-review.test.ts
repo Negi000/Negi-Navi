@@ -9,7 +9,13 @@ function setup(t: TestContext) {
   const target = { project: 'demo', agent: 'navi', epoch: 'current', channel: 'ideas' };
   const selected = { ...target, seqs: [2], question: '次の一歩は？' };
   const row = { seq: 2, text: '朝に散歩したい', revision: 'rev1', expiresAt: Date.now() + 60000 };
-  const data = { ...target, version: 1, op: 'quotePreview', items: [row] };
+  const data = {
+    ...target,
+    omitted: { total: 0, latest: 0, corrections: 0 },
+    version: 1,
+    op: 'quotePreview',
+    items: [row],
+  };
   const model = {
     name: 'fake',
     inputRate: 100,
@@ -108,4 +114,17 @@ test('confirm once, freeze selected content and keep quotes separate from the qu
   assert.equal(await attempt, '下書き');
   assert.equal(charges, 1);
   assert.throws(() => review.preview);
+});
+
+test('missing warning data and unselected corrections block generation before reservation', async (t) => {
+  const { data, open } = setup(t);
+  const unsafe = async () => {
+    throw Error('unexpected callback');
+  };
+  await assert.rejects(open(async () => ({ ...data, omitted: undefined }) as any));
+  const before = await open();
+  data.omitted = { total: 1, latest: 4, corrections: 1 };
+  await assert.rejects(before.simulate(true, unsafe, unsafe), /引用が変わり/);
+  const after = await open();
+  await assert.rejects(after.simulate(true, unsafe, unsafe), /訂正候補/);
 });

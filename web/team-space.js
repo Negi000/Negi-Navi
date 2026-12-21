@@ -81,6 +81,98 @@ export function openSpace(participant, call) {
     notice.textContent = 'Teams に送りました。';
   }
 
+  function quotePicker() {
+    const picker = node('dialog', '', 'sharing team-space quote-picker');
+    picker.setAttribute('aria-label', '引用する投稿を選択');
+    const title = node('div', '', 'row');
+    const close = node('button', '閉じる');
+    close.onclick = () => picker.close();
+    title.append(node('strong', '引用する投稿を選択'), close);
+    const list = node('div', '', 'space-feed');
+    const query = node('input');
+    query.placeholder = '引用についての質問';
+    query.setAttribute('aria-label', query.placeholder);
+    query.maxLength = 600;
+    const status = node('p');
+    status.setAttribute('role', 'status');
+    const output = node('div');
+    const run = node('button', '引用内容を確認', 'primary');
+    const choices = [];
+    let version = 0, timer, timeout;
+    function clear(message = '') {
+      version++;
+      clearTimeout(timer);
+      clearTimeout(timeout);
+      output.replaceChildren();
+      status.textContent = message;
+      run.disabled = false;
+    }
+    for (const row of [page.root, ...page.messages]) {
+      const label = node('label');
+      const box = node('input');
+      box.type = 'checkbox';
+      const root = row === page.root;
+      box.checked = root;
+      box.disabled = root || row.automatic || row.actor === agent;
+      label.append(box, node('span', row.actor + (root ? ' · 親投稿（必須）' : box.disabled ? ' · 対象外' : '') + '\n' + row.text));
+      list.append(label);
+      choices.push({row,box});
+      box.onchange = () => {
+        if (choices.filter(c => c.box.checked).length > 4) {
+          box.checked = false;
+          clear('親投稿を含めて4件まで選択できます。');
+        } else clear();
+      };
+    }
+    query.oninput = () => clear();
+    run.onclick = async () => {
+      clear();
+      const question = query.value.trim();
+      if (!question) { status.textContent = '質問を入力してください。'; return query.focus(); }
+      const rows = choices.filter(c => c.box.checked).map(c => c.row).sort((a,b) => a.seq-b.seq);
+      const seqs = rows.map(r => r.seq);
+      const current = version;
+      run.disabled = true;
+      status.textContent = '投稿者の許可を確認中…';
+      let fingerprint;
+      async function check() {
+        try {
+          const result = await request('quotes', {seqs,question});
+          if (!picker.open || current !== version) return;
+          const {items,omitted,expiresAt,instructions,input} = result;
+          if (items.length !== rows.length || items.some((r,i) => r.seq !== rows[i].seq || r.text !== rows[i].text))
+            return clear('投稿が変わりました。スレッドを更新してください。');
+          const signature = JSON.stringify([items,omitted,instructions,input]);
+          if (fingerprint && signature !== fingerprint)
+            return clear('投稿または許可が変わりました。スレッドを更新してください。');
+          if (!fingerprint) {
+            fingerprint = signature;
+            const alert = omitted.corrections > 0;
+            status.textContent = alert ? '未選択の返信に訂正・変更の候補が' + omitted.corrections + '件あります。最新の内容を確認してください。'
+              : '許可を確認しました。未選択の返信 ' + omitted.total + '件。';
+            if (alert) output.append(node('p','訂正候補を確認するまで下書きには使えません。','quote-alert'));
+            const details = node('details');
+            details.append(node('summary','指示と入力の全文'),node('p',instructions + '\n' + input,'excerpt'));
+            output.append(node('strong','選択した引用 · ' + items.length + '件'),
+              ...items.map(r => node('p',r.text,'excerpt')),node('p','質問　' + question),details);
+            timeout = setTimeout(() => clear('確認期限が切れました。'), Math.max(0,expiresAt-Date.now()));
+            output.scrollIntoView({block:'nearest'});
+          }
+          timer = setTimeout(check, 2000);
+        } catch(e) {
+          if (picker.open && current === version) clear(e.message || '許可を再確認できません。');
+        }
+      }
+      await check();
+    };
+    picker.append(title,node('small',destination()),
+      node('p','投稿者が許可した投稿を4件まで選べます。確認専用で、外部AIへの送信や投稿は行いません。'),
+      list,query,run,status,output);
+    document.body.append(picker);
+    picker.onclose = () => { clear(); picker.remove(); };
+    picker.showModal();
+  }
+
   function article(row, parent = false) {
     const item = node('article');
     const meta = node('div', '', 'row');
@@ -120,6 +212,8 @@ export function openSpace(participant, call) {
     feed.replaceChildren();
     const tools = node('div', '', 'row');
     if (thread) tools.append(button('← チャンネル', () => load(channel)), node('strong', 'スレッド ' + thread));
+    if (thread && writable && page.root.actor !== agent && !page.root.automatic)
+      tools.append(button('引用を選ぶ', quotePicker));
     tools.append(button('最新を表示', () => load(channel, thread)));
     const seqs = [page.root, ...page.messages].filter(row => row?.unread).map(row => row.seq);
     if (seqs.length) tools.append(button('表示分を既読にする（' + seqs.length + '）', async () => {

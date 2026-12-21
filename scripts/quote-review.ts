@@ -1,4 +1,6 @@
-// Run against a trusted checkout, temporary SQLite only. No key, network, or actual model.
+// Temporary SQLite only. --live uses a fixed synthetic selection and the shared validation budget.
+import { ValidationBudget } from './validation-budget.ts';
+import { teamModel, infer } from '../src/team-model.ts';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -85,6 +87,47 @@ async function main() {
       ? '変更後の集合場所は図書室です。'
       : '引用で確認できる集合場所は中庭です。';
   };
+  if (process.argv[3] === '--live') {
+    const api = teamModel({
+      NAVI_T1_MODEL: name,
+      NAVI_T1_INPUT_RATE: String(inputRate),
+      NAVI_T1_OUTPUT_RATE: String(outputRate),
+      NAVI_T1_DAILY_MICROS: '100000',
+      OPENAI_API_KEY: process.env.OPEN_AI_API_KEY || process.env.OPENAI_API_KEY,
+    })!;
+    const check = await open();
+    const { instructions, input } = check.preview;
+    assert.deepEqual(JSON.parse(input), {
+      quotes: [root.text, second.text],
+      question: '集合場所はどこですか？',
+    });
+    const budget = new ValidationBudget();
+    let id = '';
+    try {
+      const reply = await check.simulate(
+        true,
+        async (amount) => {
+          assert(amount <= 10000);
+          id = budget.reserve(name, amount);
+        },
+        async (body, signal) => {
+          assert.equal(body, input);
+          const result = await infer(api, { input, instructions }, signal, (i, o, micros) => {
+            budget.settle(id, micros);
+            console.log(JSON.stringify({ name, i, o, micros }));
+          });
+          assert(result);
+          return result;
+        },
+      );
+      console.log(JSON.stringify({ reply, budget: budget.status() }));
+      assert.match(reply, /図書室/);
+      assert.doesNotMatch(reply, /筆記用具/);
+    } finally {
+      budget.close();
+    }
+    return;
+  }
   if (process.argv[3] === '--interactive') {
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     try {
@@ -102,6 +145,10 @@ async function main() {
       console.log('確認期限', new Date(expiresAt).toISOString());
       console.log('\nモデルへの指示\n' + instructions);
       console.log('\n引用と質問の全文\n' + input + '\n');
+      if (review.preview.omitted.corrections) {
+        console.log('未選択の訂正候補があります。選び直してください。');
+        return;
+      }
       if ((await rl.question('この内容で模擬下書きを作りますか？ [yes/N] ')) === 'yes')
         console.log(await review.simulate(true, reserve, draft));
       else console.log('下書きを作らずに終了しました。');

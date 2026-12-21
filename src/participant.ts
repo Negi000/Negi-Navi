@@ -3,6 +3,7 @@ import { teamMeeting } from './team-meeting.ts';
 import {agenda,agendaSchema} from './team-agenda.ts';
 import { teamModel } from './team-model.ts';
 import { TeamActivity, ActivityRejected, type ActivityConfig } from './team-activity.ts';
+import { previewQuotes } from './quote-review.ts';
 import { teamSpace } from './team-space.ts';
 import { randomUUID, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -140,6 +141,8 @@ export class Participant {
     }
     if (op.startsWith('meeting') && r.status === 409)
       throw new InputError('会議の状況が変わりました。議事録を再確認してください。');
+    if (op === 'quotePreview' && r.status === 403)
+      throw new InputError('引用できません。各投稿の許可と有効期限を確認してください。');
     if (r.status === 401 || r.status === 403) throw new Denied();
     if (r.status === 400 || r.status === 404) throw new Incompatible();
     if (!r.ok) throw new Error();
@@ -430,6 +433,24 @@ export class Participant {
         const available = () => this.mode === 'auto' && s.state === 'active' && this.decide().join;
         check(available(), '離席中はチャットを利用できません。');
         try {
+          if (a.action === 'quotes') {
+            check(s.access === 'speak' && Array.isArray(a.seqs) && a.thread === a.seqs[0]);
+            const result = await previewQuotes(
+              this.n,
+              this.project,
+              {
+                project: this.c.remote,
+                epoch: s.epoch,
+                agent: this.c.agent,
+                channel: a.channel,
+                seqs: a.seqs,
+                question: a.question,
+              },
+              (channel, seqs) => this.call('quotePreview', { channel, seqs }),
+            );
+            check(available());
+            return result;
+          }
           return await teamSpace(
             this.n,
             this.project,
