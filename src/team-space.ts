@@ -16,7 +16,7 @@ function message(row: any) {
     emoji: choice(r.emoji, emoji), total: number(r.total), mine: r.mine === true,
   }));
   return {
-    seq: number(row.seq), actor: row.actor, text: row.text, at: number(row.at, 0),
+    seq: number(row.seq), ...(row.automatic === 1 ? { automatic: true } : {}), actor: row.actor, text: row.text, at: number(row.at, 0),
     thread: row.thread == null ? undefined : number(row.thread),
     unread: row.unread === 1, reactions,
   };

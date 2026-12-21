@@ -174,6 +174,21 @@ try {
     assert.equal((await view()).items.length, 0);
     await space('react', { ...reaction, requestId: 'r2', active: false });
     assert.deepEqual(peer('history', { channel: 'ideas' }).messages[0].reactions, []);
+    const activity = (op: string, ...args: string[]) =>
+      team('dist/server/server/participants/activity-admin.js', op, 'walk', ...args);
+    activity('enable', JSON.stringify({ channel: 'ideas', dailyRuns: 1, agentRuns: 1,
+      dailyMicros: 0, runMicros: 0, cooldownSeconds: 30, threadLimit: 1 }));
+    activity('grant', 'peer', 'peer-auto');
+    const bot = (op: string, data = {}) =>
+      JSON.parse(team('scripts/participant-client.mjs', 'peer-auto', 'walk', op, JSON.stringify(data)));
+    await space('post', { requestId: 'newroot', body: '色は？', kind: 'owner', confirm: true });
+    const thread = bot('activityFeed').messages[0].seq;
+    const { ticket } = bot('reserveActivity', { channel: 'ideas', thread });
+    bot('finishActivity', { ticket, requestId: 'finish', text: '青も候補です' });
+    const automated = await space('history', { thread });
+    assert.equal(automated.messages[0].automatic, true);
+    assert.equal(automated.messages[0].actor, 'peer');
+    activity('stop');
     console.log('Navi manual space, reactions, consent, restart and lost receipt passed.');
   }
   await api('focus', { minutes: 20 });

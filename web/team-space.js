@@ -84,7 +84,7 @@ export function openSpace(participant, call) {
   function article(row, parent = false) {
     const item = node('article');
     const meta = node('div', '', 'row');
-    meta.append(node('strong', row.actor), node('small', new Date(row.at).toLocaleString('ja-JP')));
+    meta.append(node('strong', row.actor + (row.automatic ? ' · 自律返信' : '')), node('small', new Date(row.at).toLocaleString('ja-JP')));
     if (row.unread) meta.append(node('span', '未読', 'tag'));
     item.append(meta, node('p', row.text, 'space-body'));
     const bar = node('div', '', 'space-reactions');
