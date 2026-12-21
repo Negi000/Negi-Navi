@@ -263,7 +263,7 @@ test('interest selects a public suggestion, never exports private text or reacts
   post('歩数表示の案を募集');
   await tick();
   assert.equal(finishes().length, 1);
-  assert.equal(finishes()[0].text, perspective('歩数'));
+  assert.match(finishes()[0].text, /架空の歩数/);
   assert(!JSON.stringify(finishes()).includes('私専用'));
   assert(!JSON.stringify(p.view()).includes('z'.repeat(43)));
 });
@@ -278,6 +278,7 @@ test('focus or local stop after reservation closes the ticket without speech', a
     await tick();
     assert.equal(finishes().length, 1);
     assert.equal(finishes()[0].text, undefined);
+    assert.equal(n.row('SELECT count(*) total FROM t1Wording').total, 0);
     assert.equal(p.view().activity?.used, 1);
     await tick();
     assert.equal(finishes().length, 1);
@@ -311,7 +312,7 @@ test('active conversation remains present without reading the autonomous feed', 
   advance(16);
   await tick();
   assert.equal(calls.find((x) => x.op === 'reserveActivity')?.freeOnly, true);
-  assert.equal(calls.find((x) => x.op === 'finishActivity')?.text, perspective('通知'));
+  assert.match(calls.find((x) => x.op === 'finishActivity')?.text, /集中/);
   assert(!calls.some((x) => x.op === 'post' || x.op === 'opinion'));
 });
 test('local consent is scoped, stopping excludes backlog and rolling limit expires', async (t) => {
@@ -332,6 +333,31 @@ test('local consent is scoped, stopping excludes backlog and rolling limit expir
   assert.equal(p.view().activity?.used, 0);
   assert.equal(finishes().length, 1);
   post('@navi 色は？');
+  await tick();
+  assert.equal(finishes().length, 2);
+});
+
+test('changing the voice while a reservation is in flight suppresses the old reply', async (t) => {
+  const { start, onReserve, tick, n, finishes } = autonomous(t);
+  await start();
+  onReserve(async () => {
+    n.command(project, { op: 'profile', profile: { ...n.profile(), tone: 'polite' } });
+  });
+  await tick();
+  assert.equal(finishes().length, 1);
+  assert.equal(finishes()[0].text, undefined);
+});
+test('repeated wording across roots is skipped before it spends a second reservation', async (t) => {
+  const { start, tick, post, advance, p, finishes, calls } = autonomous(t);
+  await start();
+  await tick();
+  advance(1440 * 3);
+  post('@navi 通知について一言');
+  await tick();
+  assert.match(p.view().activity!.reason, /一週間/);
+  assert.equal(calls.filter((x) => x.op === 'reserveActivity').length, 1);
+  advance(1440 * 4);
+  post('@navi 通知について一言');
   await tick();
   assert.equal(finishes().length, 2);
 });

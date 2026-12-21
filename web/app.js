@@ -1178,7 +1178,7 @@ document.addEventListener('click', async (e) => {
     if (op === 't1Activity') {
       const { epoch, remote, activity: { channel, limit } } = v.participant;
       const enabled = id === 'on';
-      if (enabled && !confirm(`${remote} の ${channel} で、最近の関心に合う投稿やナビ宛ての投稿に、個別確認なしで返信します。無課金で24時間に最大${limit}回です。許可しますか？`)) return;
+      if (enabled && !confirm(`${remote} の ${channel} で、最近の関心に合う投稿やナビ宛ての投稿に、ナビの口調や価値観を反映して個別確認なしで返信します。関心が相手に伝わることがあります。無課金で24時間に最大${limit}回です。許可しますか？`)) return;
       return await act(op, { epoch, channel, limit, enabled, confirm: enabled });
     }
     if (op === 't1Mode') {

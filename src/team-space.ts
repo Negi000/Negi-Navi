@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { check, choice, number, str } from './domain.ts';
 import { privateTurn } from './learning.ts';
-import { perspective } from './participation.ts';
+import { teamReply } from './team-reply.ts';
+import type { Navi } from './core.ts';
 
 const channels = ['general', 'ideas', 'development', 'lounge'];
 const emoji = ['👍', '❤️', '🎉', '👀', '💡'];
@@ -23,7 +24,7 @@ function message(row: any) {
 }
 
 export async function teamSpace(
-  a: any, agent: string, token: string, speak: boolean, call: Call,
+  n: Navi, project: string, a: any, agent: string, token: string, speak: boolean, call: Call,
 ) {
   const channel = choice(a.channel, channels);
   const thread = a.thread === undefined ? undefined : number(a.thread);
@@ -37,7 +38,7 @@ export async function teamSpace(
     for (const row of messages) check(!thread || row.thread === thread);
     return {
       root, messages, more: result.more === true,
-      suggestion: root && root.actor !== agent ? perspective(root.text) : '',
+      suggestion: root && root.actor !== agent ? teamReply(n, project, root.text) : '',
     };
   }
   if (action === 'history') return page(a.before === undefined ? undefined : number(a.before));

@@ -4,7 +4,8 @@ import { check } from './domain.ts';
 import { boundaries } from './deliberation.ts';
 import { threads } from './interests.ts';
 import { privateTurn } from './learning.ts';
-import { perspective } from './participation.ts';
+import { composeReply, teamTopic } from './team-reply.ts';
+import { outlook } from './wishes.ts';
 
 export type ActivityConfig = { token: string; channel: string; limit: number };
 type Call = (op: string, fields: Record<string, unknown>) => Promise<any>;
@@ -12,14 +13,26 @@ const day = 86400000;
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 export class ActivityRejected extends Error {}
 
-// The local interest can select a topic, but only the public post selects the wording.
-function candidate(n: Navi, project: string, agent: string, messages: any[], since: number) {
+// Local interests select topics. Only the priority category shapes the public proposal.
+function candidate(
+  n: Navi,
+  project: string,
+  agent: string,
+  messages: any[],
+  since: number,
+  skip: Set<string>,
+) {
   const now = n.now();
+  if (!messages.length) return;
   const interests = new Set(
     threads(n, project)
       .filter((i) => !i.closed && i.at <= now && i.at >= now - 7 * day)
-      .map((i) => perspective(i.body)),
+      .map((i) => teamTopic(i.body)),
   );
+  const profile = n.effective(project);
+  let voice: ReturnType<typeof outlook>;
+  let loaded = false;
+  let repeated = false;
   for (const m of messages) {
     if (
       !Number.isSafeInteger(m?.seq) ||
@@ -37,10 +50,19 @@ function candidate(n: Navi, project: string, agent: string, messages: any[], sin
       privateTurn(m.text)
     )
       continue;
-    const reply = perspective(m.text);
+    const topic = teamTopic(m.text);
     const addressed = [...m.text.matchAll(/(?:^|[\s、。！？（(])@([\w.-]+)/gu)].some((x) => x[1] === agent);
-    if (reply && (interests.has(reply) || addressed)) return { thread: m.seq, reply };
+    if (!topic || !(interests.has(topic) || addressed)) continue;
+    if (!loaded) {
+      voice = outlook(n, project);
+      loaded = true;
+    }
+    const reply = composeReply(m.text, profile, voice?.kind);
+    if (!reply) continue;
+    if (skip.has(hash(reply))) repeated = true;
+    else return { thread: m.seq, reply };
   }
+  return repeated ? 'repeat' : undefined;
 }
 
 // This class has no manual posting, model, or task transport.
@@ -67,10 +89,13 @@ export class TeamActivity {
       CREATE TABLE IF NOT EXISTS t1Consent(scope TEXT PRIMARY KEY, since INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS t1Attempts(project TEXT, binding TEXT, thread INTEGER, at INTEGER,
         PRIMARY KEY(binding,thread));
+      CREATE TABLE IF NOT EXISTS t1Wording(binding TEXT,thread INTEGER,digest TEXT,PRIMARY KEY(binding,thread));
       CREATE INDEX IF NOT EXISTS t1Recent ON t1Attempts(project,at);`);
   }
   bind(binding: string) {
-    const scope = hash(JSON.stringify([binding, this.config.channel, this.config.limit, this.config.token]));
+    const scope = hash(
+      JSON.stringify(['voice-v1', binding, this.config.channel, this.config.limit, this.config.token]),
+    );
     if (this.scope !== scope) this.reason = '';
     this.scope = scope;
   }
@@ -127,22 +152,40 @@ export class TeamActivity {
         Number.isSafeInteger(m?.seq) &&
         !n.row('SELECT 1 FROM t1Attempts WHERE binding=? AND thread=?', binding, m.seq),
     );
-    const pick = candidate(n, project, agent, messages, since);
+    const skip = new Set<string>(
+      n
+        .rows(
+          `SELECT digest FROM t1Attempts JOIN t1Wording USING(binding,thread)
+      WHERE project=? AND at>?`,
+          project,
+          n.now() - 7 * day,
+        )
+        .map((x) => x.digest),
+    );
+    const pick = candidate(n, project, agent, messages, since, skip);
+    if (pick === 'repeat') return 'この一週間に同じ文面で返信を試みたので、今回は聞き役です。';
     if (!pick) return '今は聞き役です。返信したい新しい話題を待っています。';
     const { thread, reply } = pick;
     // Persist before I/O. An unknown result consumes a slot even across restarts.
-    const charged = n.tx(
-      () =>
-        this.used() < limit &&
-        n.run('INSERT OR IGNORE INTO t1Attempts VALUES(?,?,?,?)', project, binding, thread, n.now()).changes,
-    );
+    const charged = n.tx(() => {
+      if (
+        this.used() >= limit ||
+        !n.run('INSERT OR IGNORE INTO t1Attempts VALUES(?,?,?,?)', project, binding, thread, n.now()).changes
+      )
+        return false;
+      n.run('INSERT INTO t1Wording VALUES(?,?,?)', binding, thread, hash(reply));
+      return true;
+    });
     if (!charged) return hold;
     let reservation;
     try {
       reservation = await call('reserveActivity', { channel, thread, freeOnly: true });
     } catch (e) {
       if (e instanceof ActivityRejected)
-        n.run('DELETE FROM t1Attempts WHERE binding=? AND thread=?', binding, thread);
+        n.tx(() => {
+          n.run('DELETE FROM t1Attempts WHERE binding=? AND thread=?', binding, thread);
+          n.run('DELETE FROM t1Wording WHERE binding=? AND thread=?', binding, thread);
+        });
       throw e;
     }
     const { ticket, deadline, runMicros } = reservation;
@@ -152,16 +195,31 @@ export class TeamActivity {
         Number.isSafeInteger(deadline) &&
         runMicros === 0,
     );
+    const current = this.ready(since, available)
+      ? candidate(n, project, agent, messages, since, skip)
+      : undefined;
     const speak =
-      this.ready(since, available) &&
       this.used() <= limit &&
-      candidate(n, project, agent, messages, since)?.thread === thread &&
+      current !== 'repeat' &&
+      current?.thread === thread &&
+      current?.reply === reply &&
       Date.now() < deadline;
-    const result = await call('finishActivity', {
-      ticket,
-      requestId: randomUUID(),
-      ...(speak ? { text: reply } : {}),
-    });
-    return speak && result.state === 'posted' ? '関心のある話題に返信しました。' : hold;
+    // Confirmed silence still costs a slot, but should not suppress a later
+    // invitation to discuss this subject. Retain the digest on an unknown send.
+    let keepWording = speak;
+    try {
+      const result = await call('finishActivity', {
+        ticket,
+        requestId: randomUUID(),
+        ...(speak ? { text: reply } : {}),
+      });
+      if (['silent', 'duplicate', 'consecutive_limit'].includes(result.state)) keepWording = false;
+      return speak && result.state === 'posted' ? '関心のある話題に返信しました。' : hold;
+    } catch (e) {
+      if (e instanceof ActivityRejected) keepWording = false;
+      throw e;
+    } finally {
+      if (!keepWording) n.run('DELETE FROM t1Wording WHERE binding=? AND thread=?', binding, thread);
+    }
   }
 }

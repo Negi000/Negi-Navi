@@ -322,7 +322,7 @@ export class Participant {
         const available = () => this.mode === 'auto' && s.state === 'active' && this.decide().join;
         check(available(), '離席中はチャットを利用できません。');
         try {
-          return await teamSpace(a, this.c.agent, this.c.token, s.access === 'speak', (op, fields) => {
+          return await teamSpace(this.n, this.project, a, this.c.agent, this.c.token, s.access === 'speak', (op, fields) => {
             check(available(), '現在は離席中です。');
             return this.call(op, fields);
           });
