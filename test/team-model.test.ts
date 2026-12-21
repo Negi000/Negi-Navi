@@ -1,0 +1,206 @@
+import test, { type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { Navi, type Provider } from '../src/core.ts';
+import { TeamActivity, ActivityRejected } from '../src/team-activity.ts';
+import { teamPrompt, teamModel, terms, infer } from '../src/team-model.ts';
+import { Participant } from '../src/participant.ts';
+
+const project = 'ホーム',
+  agent = 'navi',
+  channel = 'lounge',
+  token = 'a'.repeat(43);
+const rates = { name: 'fixture', inputRate: 1000, outputRate: 2000, daily: 4864 };
+const question = '@navi #AI おやつに何を選ぶ？';
+const answer = '僕なら季節の果物がいいな。';
+function fixture(t: TestContext, generate: Provider, daily = rates.daily) {
+  let now = Date.parse('2027-05-11T10:00:00+09:00');
+  const n = new Navi(':memory:', () => now);
+  t.after(() => n.close());
+  n.command(project, {
+    op: 'profile',
+    profile: { ...n.profile(), first: '僕', owner: '非公開の名前', character: '慎重な秘密の設定' },
+  });
+  const model = { ...rates, daily, generate };
+  const config = { token, channel, limit: 3, model };
+  const boot = () => {
+    const activity = new TeamActivity(n, project, agent, config);
+    activity.bind('binding');
+    return activity;
+  };
+  const activity = boot();
+  activity.set(true);
+  n.run('UPDATE t1Consent SET since=?', Date.now() - 10000);
+  const sent: any[] = [];
+  let blocked = false;
+  const tick = (text = question, seq = 1, a = activity) =>
+    a.tick(
+      'binding',
+      () => true,
+      async (op, fields) => {
+        sent.push({ op, ...fields });
+        if (op === 'activityFeed')
+          return { channel, messages: [{ actor: 'peer', at: Date.now(), seq, text }] };
+        if (op === 'reserveActivity') {
+          if (blocked) throw new ActivityRejected('拒否');
+          return { ticket: 'ticket', deadline: Date.now() + 60000, runMicros: 4864 };
+        }
+        return { state: fields.text ? 'posted' : 'silent' };
+      },
+    );
+  return {
+    n,
+    activity,
+    config,
+    tick,
+    sent,
+    boot,
+    block: () => (blocked = true),
+    advance: () => (now += 86400000),
+  };
+}
+
+test('LLM settings and consent are isolated from ordinary participation', async (t) => {
+  assert.equal(teamModel({ OPENAI_API_KEY: 'fake', NAVI_MODEL: 'personal' }), undefined);
+  assert.throws(() => teamModel({ OPENAI_API_KEY: 'fake', NAVI_T1_MODEL: 'demo' }));
+  const { n, config } = fixture(t, async () => answer);
+  const p = new Participant(
+    n,
+    { project, agent, remote: 'walk', port: 8790, token: 'm'.repeat(43), activity: config },
+    async (_, init) => {
+      const r = JSON.parse(String(init!.body));
+      return Response.json({
+        ...r,
+        agent,
+        epoch: 'demo',
+        state: 'active',
+        access: 'speak',
+        expiresAt: 9999999999999,
+        cursor: 0,
+        through: 0,
+        events: [],
+      });
+    },
+  );
+  await p.command({ op: 't1Mode', epoch: 'demo', mode: 'auto' });
+  const consent = { op: 't1Activity', epoch: 'demo', enabled: true, channel, limit: 3, confirm: true };
+  assert.throws(() => p.command(consent));
+  assert.throws(() => p.command({ ...consent, pricing: { ...terms(config.model), daily: 1 } }));
+  await p.command({ ...consent, pricing: p.view().activity!.pricing });
+  assert.equal(p.view().activity!.enabled, true);
+  assert(!JSON.stringify(p.view()).includes(token));
+});
+test('only an explicitly marked clean post goes to the provider, with a bounded public persona', async (t) => {
+  const { n } = fixture(t, async () => answer);
+  for (const s of [
+    '@navi 普通の投稿',
+    '@peer #AI お茶',
+    '@navi #AI 返信不要',
+    '@navi #AI オフレコ',
+    '@navi #AI https://example.org',
+    '@navi #AI user@demo.net',
+    '@navi #AI 090-1111-2222',
+    '@navi #AI ' + 'あ'.repeat(601),
+  ])
+    assert.equal(teamPrompt(n, project, agent, s), undefined);
+  const req = teamPrompt(n, project, agent, question)!;
+  assert.equal(req.input, 'おやつに何を選ぶ？');
+  assert.match(req.instructions, /僕/);
+  assert.match(req.instructions, /やり直/);
+  assert.doesNotMatch(JSON.stringify(req), /非公開|秘密の設定|ホーム|@navi/);
+});
+test('reserve first, bill reported usage separately, no duplicate provider call after restart or budget exhaustion', async (t) => {
+  let calls = 0;
+  const f = fixture(t, async (r) => {
+    calls++;
+    assert.equal(f.sent.at(-1).expectedMicros, 4864);
+    assert.equal(f.activity.view().spending.reserved, 4864);
+    assert.equal(r.cap, 384);
+    r.usage!(120, 40);
+    return answer;
+  });
+  await f.tick();
+  assert.equal(f.sent.at(-1).text, answer);
+  assert.equal(f.activity.view().spending.estimated, 200);
+  assert.equal(f.activity.view().spending.unknown, 0);
+  await f.tick(question + '！', 2, f.boot());
+  assert.equal(calls, 1);
+  f.advance();
+  await f.tick(question, 2, f.boot());
+  assert.equal(calls, 1);
+  await f.tick(question + '！', 3, f.boot());
+  assert.equal(calls, 2);
+  assert.equal(f.sent.at(-1).text, undefined);
+});
+test('generation error, missing usage, refusal, overrun or unsafe text never posts or refunds the attempt', async (t) => {
+  for (const result of [
+    'error',
+    'unknown',
+    'overrun',
+    'SKIP',
+    '@owner',
+    'https://example.org',
+    'APIキー',
+    '実行しました',
+  ]) {
+    const f = fixture(t, async (r) => {
+      if (result === 'error') throw Error('timeout');
+      if (result !== 'unknown') r.usage!(result === 'overrun' ? 6000 : 100, 2);
+      return result;
+    });
+    await f.tick();
+    assert.equal(f.sent.at(-1).op, 'finishActivity');
+    assert.equal(f.sent.at(-1).text, undefined);
+    assert.equal(f.activity.view().spending.reserved, 4864);
+  }
+});
+test('reservation rejection, focus and cancellation during generation never send a reply', async (t) => {
+  for (const op of ['blocked', 'focus', 'stop']) {
+    let calls = 0;
+    const f = fixture(t, async (r) => {
+      calls++;
+      if (op === 'stop') f.activity.set(false);
+      else f.n.command(project, { op: 'focus', minutes: 15 });
+      r.usage!(20, 20);
+      return answer;
+    });
+    if (op === 'blocked') f.block();
+    await f.tick();
+    assert.equal(calls, op === 'blocked' ? 0 : 1);
+    assert.equal(f.activity.view().spending.reserved, op === 'blocked' ? 0 : 4864);
+    assert.equal(f.sent.at(-1).text, undefined);
+  }
+});
+test('Responses adapter sends only this turn with store disabled and no tools', async (t) => {
+  const { n } = fixture(t, async () => answer);
+  const model = teamModel({
+    OPENAI_API_KEY: 'test-only',
+    NAVI_T1_MODEL: 'fixture',
+    NAVI_T1_INPUT_RATE: '1000',
+    NAVI_T1_OUTPUT_RATE: '2000',
+    NAVI_T1_DAILY_MICROS: '4864',
+  })!;
+  t.mock.method(globalThis, 'fetch', async (url: string, opts: RequestInit) => {
+    assert.equal(url, 'https://api.openai.com/v1/responses');
+    const body = JSON.parse(String(opts.body));
+    assert.deepEqual(Object.keys(body).sort(), [
+      'input',
+      'instructions',
+      'max_output_tokens',
+      'model',
+      'store',
+    ]);
+    assert.equal(body.store, false);
+    assert.equal(body.input, 'おやつに何を選ぶ？');
+    return Response.json({
+      status: 'completed',
+      output: [{ content: [{ type: 'output_text', text: answer }] }],
+      usage: { input_tokens: 120, output_tokens: 40 },
+    });
+  });
+  assert.equal(
+    await infer(model, teamPrompt(n, project, agent, question)!, new AbortController().signal, (i, o, x) =>
+      assert.deepEqual([i, o, x], [120, 40, 200]),
+    ),
+    answer,
+  );
+});

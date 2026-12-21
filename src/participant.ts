@@ -1,3 +1,4 @@
+import { teamModel } from './team-model.ts';
 import { TeamActivity, ActivityRejected, type ActivityConfig } from './team-activity.ts';
 import { teamSpace } from './team-space.ts';
 import { randomUUID, createHash } from 'node:crypto';
@@ -30,12 +31,13 @@ export function fromEnv(n: Navi, env: NodeJS.ProcessEnv) {
   if (env.NAVI_T1_ACTIVITY_FILE) {
     try {
       activity = {
+        model: teamModel(env),
         token: readFileSync(env.NAVI_T1_ACTIVITY_FILE, 'utf8').trim(),
         channel: env.NAVI_T1_ACTIVITY_CHANNEL ?? '',
         limit: Number(env.NAVI_T1_ACTIVITY_LIMIT ?? 3),
       };
     } catch {
-      console.error('自律返信を無効にしました。専用鍵を確認してください。');
+      console.error('自律返信を無効にしました。専用鍵と推論設定を確認してください。');
     }
   }
   try {
@@ -109,13 +111,15 @@ export class Participant {
       throw new ActivityRejected(
         result.error === 'activity_budget'
           ? 'Teams の予算が不足しています。'
-          : result.error === 'activity_paid'
-            ? '無課金の活動だけに参加します。'
-            : result.error === 'activity_stopped'
-              ? 'Teams で自律活動が停止されています。'
-              : r.status === 409
-                ? 'Teams の制限により見送りました。'
-                : '自律返信の権限・チャンネル・対応版を確認してください。',
+          : result.error === 'activity_price'
+            ? 'Teams とナビの予約額が一致しません。'
+            : result.error === 'activity_paid'
+              ? '無課金の活動だけに参加します。'
+              : result.error === 'activity_stopped'
+                ? 'Teams で自律活動が停止されています。'
+                : r.status === 409
+                  ? 'Teams の制限により見送りました。'
+                  : '自律返信の権限・チャンネル・対応版を確認してください。',
       );
     }
     if (r.status === 401 || r.status === 403) throw new Denied();
@@ -322,10 +326,18 @@ export class Participant {
         const available = () => this.mode === 'auto' && s.state === 'active' && this.decide().join;
         check(available(), '離席中はチャットを利用できません。');
         try {
-          return await teamSpace(this.n, this.project, a, this.c.agent, this.c.token, s.access === 'speak', (op, fields) => {
-            check(available(), '現在は離席中です。');
-            return this.call(op, fields);
-          });
+          return await teamSpace(
+            this.n,
+            this.project,
+            a,
+            this.c.agent,
+            this.c.token,
+            s.access === 'speak',
+            (op, fields) => {
+              check(available(), '現在は離席中です。');
+              return this.call(op, fields);
+            },
+          );
         } catch (e) {
           if (e instanceof Incompatible)
             throw new InputError('チャットに対応した Teams と対象の投稿を確認してください。');
@@ -396,6 +408,7 @@ export class Participant {
             this.status.state === 'active' &&
             this.status.access === 'speak' &&
             a.confirm === true &&
+            JSON.stringify(a.pricing) === JSON.stringify(this.activity.view().pricing) &&
             a.channel === this.c.activity?.channel &&
             a.limit === this.c.activity?.limit,
         );
@@ -414,6 +427,7 @@ export class Participant {
   }
   async close() {
     this.stopped = true;
+    this.activity?.cancel();
     await this.pending;
   }
 }

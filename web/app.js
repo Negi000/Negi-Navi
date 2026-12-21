@@ -884,6 +884,12 @@ function participantPanel() {
   const a = x.activity;
   if (a && x.epoch && x.access === 'speak') {
     controls += `<p>自律返信　${a.enabled ? '許可中' : '停止中'} ／ ${esc(a.channel)} ／ 直近24時間で ${a.used} / ${a.limit} 枠</p>`;
+    if (a.pricing) {
+      const { name, daily, run } = a.pricing;
+      const { reserved, estimated, unknown, input, output } = a.spending;
+      controls += `<p>OpenAI ／ ${esc(name)}　1回 ${run} µUSD<br>24時間の予約 ${reserved} / ${daily} µUSD<br>報告分の概算 ${estimated} µUSD　利用量未確認 ${unknown} 件<br>入力 ${input} ・ 出力 ${output} トークン</p>
+      <p class="dim">「@${esc(x.agent)} #AI 」で始まる親投稿の本文を外部に送信します。100万 µUSD = 1 米ドル。単価は設定値です。</p>`;
+    }
     if (a.enabled) {
       controls += btn('自律返信を停止', 't1Activity', 'off');
       controls += `<p class="dim">${esc(writable ? a.reason : '参加中のみ返信します。')}</p>`;
@@ -1176,10 +1182,15 @@ document.addEventListener('click', async (e) => {
     if (op === 'sharing') return sharing(+id);
     if (op === 't1Space') return openSpace(v.participant, call);
     if (op === 't1Activity') {
-      const { epoch, remote, activity: { channel, limit } } = v.participant;
+      const { epoch, remote, agent, activity: { channel, limit, pricing } } = v.participant;
       const enabled = id === 'on';
-      if (enabled && !confirm(`${remote} の ${channel} で、最近の関心に合う投稿やナビ宛ての投稿に、ナビの口調や価値観を反映して個別確認なしで返信します。関心が相手に伝わることがあります。無課金で24時間に最大${limit}回です。許可しますか？`)) return;
-      return await act(op, { epoch, channel, limit, enabled, confirm: enabled });
+      const details = pricing
+        ? `「@${agent} #AI 」で始まる親投稿の本文とナビの口調・価値観の分類を OpenAI（${pricing.name}）に送信し、個別確認なしで回答を投稿します。入力／出力の設定単価は千トークンあたり ${pricing.inputRate}／${pricing.outputRate} µUSD、1回の予約は ${pricing.run} µUSD、24時間の上限は ${pricing.daily} µUSD です。実際の請求額は異なる場合があります。`
+        : '最近の関心に合う投稿やナビ宛ての投稿に、ナビの口調や価値観を反映して個別確認なしで返信します。関心が相手に伝わることがあります。無課金です。';
+      if (enabled && !confirm(`${remote} の ${channel} で24時間に最大${limit}回。
+${details}
+許可しますか？`)) return;
+      return await act(op, { epoch, channel, limit, pricing, enabled, confirm: enabled });
     }
     if (op === 't1Mode') {
       if (id === 'decline' && !confirm('辞退後は新しい招待が必要です。辞退しますか？')) return;

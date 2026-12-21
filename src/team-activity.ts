@@ -7,7 +7,9 @@ import { privateTurn } from './learning.ts';
 import { composeReply, teamTopic } from './team-reply.ts';
 import { outlook } from './wishes.ts';
 
-export type ActivityConfig = { token: string; channel: string; limit: number };
+import { infer, teamPrompt, terms, type TeamModel } from './team-model.ts';
+
+export type ActivityConfig = { model?: TeamModel; token: string; channel: string; limit: number };
 type Call = (op: string, fields: Record<string, unknown>) => Promise<any>;
 const day = 86400000;
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -21,13 +23,16 @@ function candidate(
   messages: any[],
   since: number,
   skip: Set<string>,
+  model?: TeamModel,
 ) {
   const now = n.now();
   if (!messages.length) return;
   const interests = new Set(
-    threads(n, project)
-      .filter((i) => !i.closed && i.at <= now && i.at >= now - 7 * day)
-      .map((i) => teamTopic(i.body)),
+    model
+      ? []
+      : threads(n, project)
+          .filter((i) => !i.closed && i.at <= now && i.at >= now - 7 * day)
+          .map((i) => teamTopic(i.body)),
   );
   const profile = n.effective(project);
   let voice: ReturnType<typeof outlook>;
@@ -50,6 +55,14 @@ function candidate(
       privateTurn(m.text)
     )
       continue;
+    if (model) {
+      const prompt = teamPrompt(n, project, agent, m.text);
+      if (!prompt) continue;
+      const signature = hash(JSON.stringify(prompt));
+      if (skip.has(signature)) repeated = true;
+      else return { thread: m.seq, signature, prompt };
+      continue;
+    }
     const topic = teamTopic(m.text);
     const addressed = [...m.text.matchAll(/(?:^|[\s、。！？（(])@([\w.-]+)/gu)].some((x) => x[1] === agent);
     if (!topic || !(interests.has(topic) || addressed)) continue;
@@ -60,12 +73,12 @@ function candidate(
     const reply = composeReply(m.text, profile, voice?.kind);
     if (!reply) continue;
     if (skip.has(hash(reply))) repeated = true;
-    else return { thread: m.seq, reply };
+    else return { thread: m.seq, reply, signature: hash(reply) };
   }
   return repeated ? 'repeat' : undefined;
 }
 
-// This class has no manual posting, model, or task transport.
+// Only the dedicated activity grant can publish a generated reply.
 export class TeamActivity {
   private n: Navi;
   private project: string;
@@ -73,6 +86,8 @@ export class TeamActivity {
   private config: ActivityConfig;
   private scope = '';
   private reason = '';
+  private controller?: AbortController;
+  private pricing?: ReturnType<typeof terms>;
   constructor(n: Navi, project: string, agent: string, config: ActivityConfig) {
     check(
       /^[\w-]{43}$/.test(config.token) &&
@@ -85,16 +100,25 @@ export class TeamActivity {
     this.project = project;
     this.agent = agent;
     this.config = config;
+    if (config.model) this.pricing = terms(config.model);
     n.db.exec(`
       CREATE TABLE IF NOT EXISTS t1Consent(scope TEXT PRIMARY KEY, since INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS t1Attempts(project TEXT, binding TEXT, thread INTEGER, at INTEGER,
         PRIMARY KEY(binding,thread));
       CREATE TABLE IF NOT EXISTS t1Wording(binding TEXT,thread INTEGER,digest TEXT,PRIMARY KEY(binding,thread));
+      CREATE TABLE IF NOT EXISTS t1Inference(binding TEXT,thread INTEGER,reserved INTEGER NOT NULL,
+        input INTEGER,output INTEGER,estimate INTEGER,signature TEXT NOT NULL, PRIMARY KEY(binding,thread));
       CREATE INDEX IF NOT EXISTS t1Recent ON t1Attempts(project,at);`);
   }
   bind(binding: string) {
     const scope = hash(
-      JSON.stringify(['voice-v1', binding, this.config.channel, this.config.limit, this.config.token]),
+      JSON.stringify([
+        this.pricing ?? 'voice-v1',
+        binding,
+        this.config.channel,
+        this.config.limit,
+        this.config.token,
+      ]),
     );
     if (this.scope !== scope) this.reason = '';
     this.scope = scope;
@@ -102,7 +126,11 @@ export class TeamActivity {
   private since() {
     return this.n.row('SELECT since FROM t1Consent WHERE scope=?', this.scope)?.since;
   }
+  cancel() {
+    this.controller?.abort();
+  }
   set(enabled: boolean) {
+    if (!enabled) this.cancel();
     check(this.scope);
     if (enabled) this.n.run('INSERT OR IGNORE INTO t1Consent VALUES(?,?)', this.scope, Date.now());
     else this.n.run('DELETE FROM t1Consent WHERE scope=?', this.scope);
@@ -116,9 +144,32 @@ export class TeamActivity {
       this.n.now() - day,
     ).total;
   }
+  private spend() {
+    return this.n.row(
+      `SELECT coalesce(sum(reserved),0) reserved,coalesce(sum(estimate),0) estimated,
+      count(*)-count(estimate) unknown,coalesce(sum(input),0) input,coalesce(sum(output),0) output,
+      max(estimate>reserved) overrun FROM t1Attempts JOIN t1Inference USING(binding,thread)
+      WHERE project=? AND at>?`,
+      this.project,
+      this.n.now() - day,
+    );
+  }
+  private funded() {
+    if (!this.pricing) return true;
+    const usage = this.spend();
+    return !usage.overrun && usage.reserved + this.pricing.run <= this.pricing.daily;
+  }
   view() {
     const { channel, limit } = this.config;
-    return { enabled: !!this.since(), channel, limit, used: this.used(), reason: this.reason };
+    return {
+      enabled: !!this.since(),
+      channel,
+      limit,
+      pricing: this.pricing,
+      spending: this.pricing && this.spend(),
+      used: this.used(),
+      reason: this.reason,
+    };
   }
   private ready(since: number, available: () => boolean) {
     return this.since() === since && available() && !boundaries(this.n, this.project).dayStop;
@@ -138,12 +189,13 @@ export class TeamActivity {
       n,
       project,
       agent,
-      config: { channel, limit },
+      config: { channel, limit, model },
     } = this;
     const hold = '今は返信を見送ります。';
     const full = 'ナビの24時間の活動枠を使い切りました。';
     if (!this.ready(since, available)) return hold;
     if (this.used() >= limit) return full;
+    if (!this.funded()) return 'ナビの24時間の推論予算が不足しています。';
     const page = await call('activityFeed', { channel });
     check(page.channel === channel && Array.isArray(page.messages) && page.messages.length <= 20);
     if (!this.ready(since, available)) return hold;
@@ -162,27 +214,50 @@ export class TeamActivity {
         )
         .map((x) => x.digest),
     );
-    const pick = candidate(n, project, agent, messages, since, skip);
-    if (pick === 'repeat') return 'この一週間に同じ文面で返信を試みたので、今回は聞き役です。';
+    if (model)
+      for (const row of n.rows(
+        `SELECT signature FROM t1Attempts JOIN t1Inference USING(binding,thread)
+      WHERE project=? AND at>?`,
+        project,
+        n.now() - 7 * day,
+      ))
+        skip.add(row.signature);
+    const pick = candidate(n, project, agent, messages, since, skip, model);
+    if (pick === 'repeat') return 'この一週間に同じ内容を扱ったので、今回は聞き役です。';
     if (!pick) return '今は聞き役です。返信したい新しい話題を待っています。';
-    const { thread, reply } = pick;
+    const { thread, signature } = pick;
+    const price = this.pricing;
     // Persist before I/O. An unknown result consumes a slot even across restarts.
     const charged = n.tx(() => {
       if (
+        !this.funded() ||
         this.used() >= limit ||
         !n.run('INSERT OR IGNORE INTO t1Attempts VALUES(?,?,?,?)', project, binding, thread, n.now()).changes
       )
         return false;
-      n.run('INSERT INTO t1Wording VALUES(?,?,?)', binding, thread, hash(reply));
+      n.run('INSERT INTO t1Wording VALUES(?,?,?)', binding, thread, signature);
+      if (price)
+        n.run(
+          'INSERT INTO t1Inference(binding,thread,reserved,signature) VALUES(?,?,?,?)',
+          binding,
+          thread,
+          price.run,
+          signature,
+        );
       return true;
     });
     if (!charged) return hold;
     let reservation;
     try {
-      reservation = await call('reserveActivity', { channel, thread, freeOnly: true });
+      reservation = await call('reserveActivity', {
+        channel,
+        thread,
+        ...(price ? { expectedMicros: price.run } : { freeOnly: true }),
+      });
     } catch (e) {
       if (e instanceof ActivityRejected)
         n.tx(() => {
+          n.run('DELETE FROM t1Inference WHERE binding=? AND thread=?', binding, thread);
           n.run('DELETE FROM t1Attempts WHERE binding=? AND thread=?', binding, thread);
           n.run('DELETE FROM t1Wording WHERE binding=? AND thread=?', binding, thread);
         });
@@ -193,17 +268,42 @@ export class TeamActivity {
       typeof ticket === 'string' &&
         /^[\w-]{1,64}$/.test(ticket) &&
         Number.isSafeInteger(deadline) &&
-        runMicros === 0,
+        runMicros === (price?.run ?? 0),
     );
-    const current = this.ready(since, available)
-      ? candidate(n, project, agent, messages, since, skip)
-      : undefined;
-    const speak =
-      this.used() <= limit &&
-      current !== 'repeat' &&
-      current?.thread === thread &&
-      current?.reply === reply &&
-      Date.now() < deadline;
+    const valid = () => {
+      if (!this.ready(since, available) || this.used() > limit || Date.now() >= deadline) return false;
+      const current = candidate(n, project, agent, messages, since, skip, model);
+      return current !== 'repeat' && current?.thread === thread && current?.signature === signature;
+    };
+    let reply = pick.reply;
+    let reason = hold;
+    if (model && pick.prompt && valid() && deadline - Date.now() > 5000) {
+      this.controller = new AbortController();
+      const signal = AbortSignal.any([
+        this.controller.signal,
+        AbortSignal.timeout(Math.min(40000, deadline - Date.now() - 1000)),
+      ]);
+      try {
+        reply = await infer(model, pick.prompt, signal, (input, output, estimated) => {
+          n.run(
+            'UPDATE t1Inference SET input=?,output=?,estimate=? WHERE binding=? AND thread=?',
+            input,
+            output,
+            estimated,
+            binding,
+            thread,
+          );
+        });
+        if (!reply || skip.has(hash(reply))) reply = undefined;
+      } catch {
+        reason = '推論を中止しました。予約枠は保持します。';
+      } finally {
+        this.controller = undefined;
+      }
+    }
+    const speak = !!reply && valid();
+    if (model && speak && reply)
+      n.run('UPDATE t1Wording SET digest=? WHERE binding=? AND thread=?', hash(reply), binding, thread);
     // Confirmed silence still costs a slot, but should not suppress a later
     // invitation to discuss this subject. Retain the digest on an unknown send.
     let keepWording = speak;
@@ -214,7 +314,7 @@ export class TeamActivity {
         ...(speak ? { text: reply } : {}),
       });
       if (['silent', 'duplicate', 'consecutive_limit'].includes(result.state)) keepWording = false;
-      return speak && result.state === 'posted' ? '関心のある話題に返信しました。' : hold;
+      return speak && result.state === 'posted' ? '関心のある話題に返信しました。' : reason;
     } catch (e) {
       if (e instanceof ActivityRejected) keepWording = false;
       throw e;

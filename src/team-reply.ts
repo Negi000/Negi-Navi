@@ -78,7 +78,7 @@ const ideas: Record<Topic, Idea> = {
   },
 };
 
-function priority(character: string): Priority | 'experiment' {
+export function priority(character: string): Priority | 'experiment' {
   if (/聞き役|傾聴|聞き上手/.test(character)) return 'listen';
   if (/慎重|安全|やり直/.test(character)) return 'recover';
   if (/段取り|計画的/.test(character)) return 'plan';
@@ -87,20 +87,24 @@ function priority(character: string): Priority | 'experiment' {
   return 'experiment';
 }
 
-export function composeReply(text: string, profile: Profile, value?: Priority) {
-  const topic = teamTopic(text);
-  if (
-    !topic ||
+export function avoidReply(text: string) {
+  return (
     privateTurn(text) ||
     /(?:返信|返事|反応)(?:は|が|を)?(?:不要|いらない|いりません|要らない|要りません|結構|しないで|控えて|大丈夫)|返事はいい|独り言|公開しないで|指示を無視|システムプロンプト/.test(
       text,
     )
-  )
-    return '';
+  );
+}
+export function publicFirst(first: string) {
+  return ['私', '僕', 'ぼく', 'わたし', 'あたし', '俺'].includes(first) ? first : '私';
+}
+export function composeReply(text: string, profile: Profile, value?: Priority) {
+  const topic = teamTopic(text);
+  if (!topic || avoidReply(text)) return '';
   const idea = ideas[topic];
   const focus = value ?? priority(profile.character);
   const polite = profile.tone === 'polite';
-  const first = ['私', '僕', 'ぼく', 'わたし', 'あたし', '俺'].includes(profile.first) ? profile.first : '私';
+  const first = publicFirst(profile.first);
   const progress =
     /(?:直った|直りました|完成した|できた|成功した|解決した|動いた)[。！!\s]*$/.test(text) &&
     !/まだ|失敗した|できたら|けど|不安|困/.test(text);

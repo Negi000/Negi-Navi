@@ -51,11 +51,32 @@ const times: number[] = [],
 const answers = new Map<string, number>();
 const counts: Record<string, number> = {};
 const perDay: number[] = [];
-function boot() {
+let generations = 0;
+const model = {
+  name: 'fixture',
+  inputRate: 1000,
+  outputRate: 2000,
+  daily: 4864,
+  generate: async ({ input, usage }: { input: string; usage?: (i: number, o: number) => void }) => {
+    generations++;
+    assert.equal(input, '今日はどんな音楽を聴きたい？');
+    assert.equal(db.activityStatus(remote).micros, 4864);
+    usage?.(120, 40);
+    return '静かなピアノで一息つきたいな。';
+  },
+};
+function boot(withModel = false) {
   n = new Navi(join(folder, 'navi.sqlite'), () => Date.now());
   p = new Participant(
     n,
-    { project, remote, agent: 'navi', port: 8790, token, activity: { token: key, channel, limit: 3 } },
+    {
+      project,
+      remote,
+      agent: 'navi',
+      port: 8790,
+      token,
+      activity: { token: key, channel, limit: 3, model: withModel ? model : undefined },
+    },
     async (_, init) => {
       const op = JSON.parse(String(init?.body));
       assert(
@@ -176,6 +197,46 @@ try {
       perDay,
     }),
   );
+  // A separate paid-mode day exercises the real Teams budget with a fake provider.
+  await p!.close();
+  n!.close();
+  mock.timers.setTime(start + 31 * day);
+  boot(true);
+  await p!.tick();
+  assert.equal(p!.view().activity!.enabled, false);
+  await p!.command({
+    op: 't1Activity',
+    epoch,
+    enabled: true,
+    confirm: true,
+    channel,
+    limit: 3,
+    pricing: p!.view().activity!.pricing,
+  });
+  for (const runMicros of [4863, 4864]) {
+    db.enableActivity(remote, { ...policy, dailyMicros: 10000, runMicros });
+    mock.timers.setTime(Date.now() + 60000);
+    const seq = send('post', {
+      requestId: 'paid' + runMicros,
+      channel,
+      text: '@navi #AI 今日はどんな音楽を聴きたい？',
+    }).seq;
+    await p!.tick();
+    const replies = send('history', { channel, thread: seq }).messages;
+    assert.equal(replies.length, runMicros === 4864 ? 1 : 0);
+    assert.equal(generations, replies.length);
+    if (replies.length) assert.equal(replies[0].text, '静かなピアノで一息つきたいな。');
+  }
+  await p!.close();
+  n!.close();
+  mock.timers.setTime(Date.now() + 120000);
+  boot(true);
+  send('post', { requestId: 'over', channel, text: '@navi #AI 何を飲もうか？' });
+  await p!.tick();
+  assert.equal(generations, 1);
+  assert.equal(p!.view().activity!.spending.estimated, 200);
+  assert.match(p!.view().activity!.reason, /推論予算/);
+  console.log('Mock inference: price mismatch, single reservation, posted reply and restart cap passed.');
 } finally {
   await p!?.close();
   n!?.close();

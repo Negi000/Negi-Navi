@@ -62,12 +62,13 @@ type Prompt = {
   instructions: string;
   input: string;
   review?: boolean;
+  signal?: AbortSignal;
   cap?: number;
   usage?: (input: number, output: number) => void;
 };
 export type Provider = (request: Prompt) => Promise<string | { answer: string; observation: unknown }>;
 export function responses(apiKey: string, model: string): Provider {
-  return async ({ review, cap, usage, ...prompt }) => {
+  return async ({ review, cap, usage, signal, ...prompt }) => {
     const format = review
       ? {
           text: {
@@ -89,7 +90,8 @@ export function responses(apiKey: string, model: string): Provider {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
       body: JSON.stringify({ model, ...format, ...prompt, store: false, max_output_tokens: cap ?? 1200 }),
-      signal: AbortSignal.timeout(45000),
+      redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
     });
     check(r.ok, 'モデルに接続できません。キー・モデルと利用枠を確認してください。');
     const data: any = await r.json();
