@@ -1,3 +1,4 @@
+import { revisionResults } from './turn-revisions.ts';
 import { randomUUID } from 'node:crypto';
 import { conversationContext } from './conversation-context.ts';
 import { shareCommand } from './sharing.ts';
@@ -122,6 +123,8 @@ export function serve(
         });
       if (a.op === 'refine' && a.confirm === true)
         return json({ value: await core.refine(project, a.left, a.right) });
+      if (a.op === 'revisionResults')
+        return json(revisionResults(core, project, a.lookupId, a.page));
       if (a.op === 'contextPreview') {
         check(core.provider && a.ai === true && a.engine === 'api');
         const { history, stats, digest, cap } = conversationContext(

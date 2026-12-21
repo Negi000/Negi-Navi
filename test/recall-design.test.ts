@@ -1,3 +1,4 @@
+import { revisionResults } from '../src/turn-revisions.ts';
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -98,4 +99,66 @@ test('linked turns stay out of automatic, manual and preview history', async t =
     await f.n.chat(f.p,'朗読会の会場について設計を比較して',true,false,false,mode==='api'?undefined:{});
   }
   assert.deepEqual(f.sent,[[],[]]);
+});
+
+test('PC lookup pages reach old homonyms, follow corrections and allow undo after reload', async t => {
+  const f = setup(t);
+  const old = f.add('朗読会 春の部は北館');
+  for (let i = 1; i <= 9; i++) f.add('朗読会 別の回 ' + i);
+  const hidden = f.add('朗読会 非公開');
+  f.n.run('UPDATE turns SET archived=1 WHERE id=?', hidden);
+  f.add('朗読会 別件', '別');
+  f.add('朗読会 スマホ', f.p, 'phone-0-local');
+  for (let i = 0; i < 60; i++) f.add('休憩');
+  const next = f.add('南館で開催');
+  const lookupId = (await f.n.chat(f.p, '前の会話：朗読会')).id;
+  const list = (page: number) => revisionResults(f.n, f.p, lookupId, page);
+  assert.equal(list(0).total, 10);
+  assert.equal(list(0).more, true);
+  assert.equal(list(1).more, false);
+  const original = list(1).items[1];
+  assert.equal(original.id, old);
+  assert.ok(!('answer' in original));
+  const current = f.n.row('SELECT * FROM turns WHERE id=?', next);
+  const search = {lookupId, page: 1, hit: old, original, next: current};
+  assert.throws(() => f.edit(old, next, 'replace', {search: {...search, page: 0}}));
+  f.edit(old, next, 'replace', {search});
+  f.restart();
+  const hit = list(0).items[0];
+  assert.equal(hit.id, next);
+  assert.equal(hit.previous.id, old);
+  assert.equal(list(1).items.some(t => t.id === old), false);
+  assert.match(await f.recall(), /南館/);
+  f.edit(old, next, 'unlink', { search: {lookupId, page: 0, hit: next, original: hit.previous, next: hit} });
+  f.edit(old, undefined, 'withdraw', {search});
+  assert.equal(list(0).total, 9);
+  assert.deepEqual(f.sent, []);
+});
+
+test('search revalidates scope, both texts and the 500-turn boundary at confirmation', async t => {
+  const f = setup(t);
+  const old = f.add('朗読会の会場は北館');
+  for (let i = 0; i < 498; i++) f.add('無関係');
+  const next = f.add('南館に変更');
+  const lookupId = (await f.n.chat(f.p, '前の会話:朗読会')).id;
+  const list = () => revisionResults(f.n, f.p, lookupId, 0);
+  assert.throws(() => revisionResults(f.n, '別', lookupId, 0));
+  assert.throws(() => revisionResults(f.n, f.p, next, 0));
+  assert.throws(() => revisionResults(f.n, f.p, lookupId, -1));
+  const search = {lookupId, page: 0, hit: old, original: list().items[0],
+    next: f.n.row('SELECT * FROM turns WHERE id=?', next)};
+  assert.equal(search.original.id, old);
+  const apply = () => f.edit(old, next, 'replace', {search});
+  f.n.run("UPDATE turns SET user='西館に変更' WHERE id=?", next);
+  assert.throws(apply);
+  f.n.run("UPDATE turns SET user='南館に変更' WHERE id=?", next);
+  f.n.run("UPDATE turns SET user='朗読会の会場は東館' WHERE id=?", old);
+  assert.throws(apply);
+  f.n.run("UPDATE turns SET user='朗読会の会場は北館' WHERE id=?", old);
+  f.add('さらに別の話');
+  assert.equal(list().total, 0);
+  assert.throws(apply);
+  f.n.command(f.p, {op:'pauseLearning'});
+  assert.throws(list);
+  assert.equal(f.n.rows('SELECT * FROM turnRevisions').length, 0);
 });

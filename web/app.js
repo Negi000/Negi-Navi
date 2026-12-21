@@ -290,22 +290,66 @@ function revisionLink(t) {
   return (status ? badge(status) : '') +
     (canOpen ? btn(t.revised ? '関連付けを確認' : '訂正・撤回', 'revision', t.id, 'journal-link') : '');
 }
-function openRevision(id) {
-  const prior = v.turns.find(t => t.id === id);
+const turnLabel = t => {
+  const modes = {
+    local: 'ローカル', reflection: '振り返り', api: 'OpenAI 手動', 'auto-api': 'OpenAI おまかせ',
+    gemini: 'Gemini 手動', 'auto-gemini': 'Gemini おまかせ',
+  };
+  return '#' + t.id + '　' + new Date(t.at).toLocaleString('ja-JP') + '　' + modes[revisionScope(t)];
+};
+async function chooseRevision(lookupId, page = 0) {
+  const target = project;
+  const { query, items, total, more, version } = await call('revisionResults', { lookupId, page });
+  if (target !== project) return;
+  const modal = document.createElement('dialog');
+  modal.className = 'sharing';
+  modal.setAttribute('aria-label', '訂正する発言を選択');
+  modal.innerHTML = `<h2>訂正する発言を選択</h2>
+    <p>${esc(target)} ／ 「${esc(query)}」の現在の候補　${total}件</p>
+    <p>直近500件からPCで編集できる発言を表示します。訂正済みの場合は最新の内容を表示します。</p>
+    <button type="button">閉じる</button>
+    ${items.length ? '' : '<p>このページに候補はありません。</p>'}
+    ${items.map((t, i) => `<section>
+      <p><small>${esc(turnLabel(t))}</small> ${t.predecessor ? badge('訂正後') : ''}</p>
+      <p class="excerpt">${esc(t.user)}</p>
+      <div class="row"><button type="button" data-choice="${i}">訂正・撤回</button>
+      ${t.previous ? `<button type="button" data-undo="${i}">関連付けを確認</button>` : ''}</div>
+    </section>`).join('')}
+    <div class="row">
+      ${page ? '<button type="button" data-step="-1">前のページ</button>' : ''}
+      ${more ? '<button type="button" data-step="1">次のページ</button>' : ''}
+    </div>`;
+  document.body.append(modal);
+  modal.onclose = () => modal.remove();
+  modal.onclick = (e) => {
+    const button = e.target.closest('button');
+    if (!button) return;
+    modal.close();
+    if (target !== project) return;
+    const { step, choice, undo } = button.dataset;
+    if (step) return chooseRevision(lookupId, page + Number(step)).catch(failure);
+    const hit = items[choice ?? undo];
+    if (!hit) return;
+    const prior = undo !== undefined ? hit.previous : hit;
+    openRevision(prior, { lookupId, page, hit, version });
+  };
+  modal.showModal();
+}
+function openRevision(prior, result) {
   if (!prior || !canRevise(prior)) return;
-  const target = project, version = v.turnVersion;
-  const candidates = v.turns.filter(t => t.id > id && canRevise(t) && !t.revised &&
+  const id = prior.id, target = project, version = result?.version ?? v.turnVersion;
+  const candidates = result && prior.revised ? [result.hit] : v.turns.filter(t => t.id > id && canRevise(t) && !t.revised &&
     revisionScope(t) === revisionScope(prior) && (prior.revised ? t.id === prior.successor : !t.predecessor));
   const dialog = document.createElement('dialog');
   dialog.className = 'sharing';
   dialog.setAttribute('aria-label', '会話検索の訂正・撤回');
   dialog.innerHTML = `<h2>会話検索の訂正・撤回</h2>
-    <p>${esc(target)} ／ 元の発言　${date(prior.at)}</p>
+    <p>${esc(target)} ／ 元の発言　${esc(turnLabel(prior))}</p>
     <p class="excerpt">${esc(prior.user)}</p>
     ${prior.revised ? '<strong>訂正後の発言</strong>' : candidates.length ?
-      `<label>訂正に使う後の発言<select style="width:100%;min-width:0">
+      `<label>訂正に使う後の発言（直近50件）<select style="width:100%;min-width:0">
         <option value="">発言を選んでください</option>
-        ${candidates.map(t => `<option value="${t.id}">#${t.id}　${date(t.at)}　${esc(t.user.slice(0, 36))}</option>`).join('')}
+        ${candidates.map(t => `<option value="${t.id}">#${t.id}　${esc(t.user.slice(0, 36))}　${date(t.at)}</option>`).join('')}
       </select></label>` :
       '<p>訂正するには、同じ会話先で新しい内容を話してから元の発言を開いてください。</p>'}
     <p class="excerpt" hidden></p>
@@ -316,12 +360,20 @@ function openRevision(id) {
     </div>`;
   document.body.append(dialog);
   dialog.onclose = () => dialog.remove();
-  dialog.querySelector('button').onclick = () => dialog.close();
+  dialog.querySelector('button').onclick = () => {
+    dialog.close();
+    if (result && project === target) chooseRevision(result.lookupId, result.page).catch(failure);
+  };
   const apply = async (action, successor) => {
     if (project !== target) return dialog.close();
     dialog.close();
     try {
-      await act('reviseTurn', { action, prior: id, successor, version, confirm: true });
+      const seen = ({ id, at, user, mode }) => ({ id, at, user, mode });
+      const search = result && {
+        lookupId: result.lookupId, page: result.page, hit: result.hit.id,
+        original: seen(prior), next: successor ? seen(candidates.find(t => t.id === successor)) : undefined,
+      };
+      await act('reviseTurn', { action, prior: id, successor, version, search, confirm: true });
     } catch (err) { failure(err); }
   };
   if (!prior.revised) dialog.querySelector('.danger').onclick = () => {
@@ -335,7 +387,7 @@ function openRevision(id) {
     const update = () => {
       const next = candidates.find(t => t.id === (select ? +select.value : prior.successor));
       save.disabled = excerpt.hidden = !next;
-      excerpt.textContent = next ? '#' + next.id + '　' + date(next.at) + '\n' + next.user : '';
+      excerpt.textContent = next ? turnLabel(next) + '\n' + next.user : '';
       save.onclick = () => {
         if (!next) return;
         if (prior.revised && !confirm('解除すると、独立した発言は再び会話検索とAPI用の履歴の対象になります。解除しますか？')) return;
@@ -360,7 +412,8 @@ function chat() {
     v.turns
       .map(
         (t) => `<div class="msg me"><p>${esc(t.user)}</p>${revisionLink(t)}</div>
- <div class="msg"><strong>${esc(p.name)}</strong> <small>${date(t.at)} · ${t.mode.endsWith('api') ? 'OpenAI API' : t.mode.endsWith('gemini') ? 'Gemini API' : 'ローカル'}${t.archived ? ' · 文脈から除外' : ''}</small><p>${esc(t.answer)}</p>${v.workshop.list.some((i) => i.turn === t.id) ? '<button type="button" data-tab="7" class="journal-link">企画に追加しました　›</button>' : ''}${v.journal.entries.some((e) => e.turn === t.id) ? '<button type="button" data-tab="6" class="journal-link">日誌に記録しました　›</button>' : ''}
+ <div class="msg"><strong>${esc(p.name)}</strong> <small>${date(t.at)} · ${t.mode.endsWith('api') ? 'OpenAI API' : t.mode.endsWith('gemini') ? 'Gemini API' : 'ローカル'}${t.archived ? ' · 文脈から除外' : ''}</small><p>${esc(t.answer)}</p>${v.learning && !t.archived && t.mode === 'local' && /^前の会話[：:]/.test(t.user)
+   ? btn('検索結果から訂正・撤回', 'revisionResults', t.id, 'journal-link') : ''}${v.workshop.list.some((i) => i.turn === t.id) ? '<button type="button" data-tab="7" class="journal-link">企画に追加しました　›</button>' : ''}${v.journal.entries.some((e) => e.turn === t.id) ? '<button type="button" data-tab="6" class="journal-link">日誌に記録しました　›</button>' : ''}
  ${
    t.lesson
      ? badge(v.lessons[t.lesson])
@@ -1319,7 +1372,8 @@ document.addEventListener('click', async (e) => {
   if (!b || !v) return;
   const { tab: i, op, id } = b.dataset;
   try {
-    if (op === 'revision') return openRevision(+id);
+    if (op === 'revisionResults') return await chooseRevision(+id);
+    if (op === 'revision') return openRevision(v.turns.find(t => t.id === +id));
     if (op === 'sharing') return sharing(+id);
     if (op === 'agendaCancel' || op === 'agendaStatus') {
       const cancel = op === 'agendaCancel';
