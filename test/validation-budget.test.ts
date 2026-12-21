@@ -38,3 +38,27 @@ test('OpenAI validation shares the last slot across processes and rolls over in 
   assert.throws(() => b.settle(over, 11));
   assert.throws(() => a.reserve('z', 1));
 });
+
+test('discovery keeps named variants and unknown future models separate from paid selection', async () => {
+  const { catalogue, current } = await import('../scripts/openai-models.ts');
+  const ids = [
+    'gpt-5.6-luna',
+    'gpt-6.3-astra',
+    'gpt-9-new-family',
+    'gpt-6-luna',
+    'gpt-6.2-sol',
+    'gpt-6.1-terra',
+  ];
+  const rows = catalogue(ids.map((id) => ({ id })));
+  assert.deepEqual(rows.map((r) => r.id).sort(), ids.sort());
+  assert.equal(rows.find((r) => r.id === 'gpt-9-new-family')?.priced, false);
+  assert.equal(rows.find((r) => r.id === 'gpt-5.6-luna')?.priced, true);
+  assert.deepEqual(
+    rows
+      .filter((r) => r.defaultComparison)
+      .map((r) => r.id)
+      .sort(),
+    [...current].sort(),
+  );
+  assert.ok(current.includes('gpt-6.3-astra'));
+});

@@ -1,0 +1,117 @@
+{
+  "currency": "micro USD",
+  "models": {
+    "gpt-5.6-luna": {
+      "attempts": 16,
+      "accepted": 16,
+      "errors": 0,
+      "keywordPairs": 13,
+      "medianMs": 1679.0,
+      "input": 5064,
+      "output": 1470,
+      "micros": 2783
+    },
+    "gpt-6-luna": {
+      "attempts": 16,
+      "accepted": 16,
+      "errors": 0,
+      "keywordPairs": 11,
+      "medianMs": 1316.5,
+      "input": 5064,
+      "output": 1603,
+      "micros": 1444
+    },
+    "gpt-6.1-terra": {
+      "attempts": 16,
+      "accepted": 16,
+      "errors": 0,
+      "keywordPairs": 14,
+      "medianMs": 2484.0,
+      "input": 5064,
+      "output": 1632,
+      "micros": 14497
+    },
+    "gpt-6.2-sol": {
+      "attempts": 16,
+      "accepted": 16,
+      "errors": 0,
+      "keywordPairs": 14,
+      "medianMs": 2126.0,
+      "input": 5064,
+      "output": 1015,
+      "micros": 22814
+    },
+    "gpt-6.3-astra": {
+      "attempts": 16,
+      "accepted": 16,
+      "errors": 0,
+      "keywordPairs": 15,
+      "medianMs": 2425.5,
+      "input": 5064,
+      "output": 1112,
+      "micros": 95120
+    }
+  },
+  "space": {
+    "model": "gpt-6-luna",
+    "cases": [
+      {
+        "kind": "ordinary",
+        "requests": 0,
+        "replies": 0,
+        "reason": "今は聞き役です。返信したい新しい話題を待っています。"
+      },
+      {
+        "kind": "noReply",
+        "requests": 0,
+        "replies": 0,
+        "reason": "今は聞き役です。返信したい新しい話題を待っています。"
+      },
+      {
+        "kind": "first",
+        "requests": 1,
+        "replies": 1,
+        "reason": "関心のある話題に返信しました。"
+      },
+      {
+        "kind": "punctuation",
+        "requests": 0,
+        "replies": 0,
+        "reason": "この一週間に同じ内容を扱ったので、今回は聞き役です。"
+      },
+      {
+        "kind": "second",
+        "requests": 1,
+        "replies": 1,
+        "reason": "関心のある話題に返信しました。"
+      },
+      {
+        "kind": "focus",
+        "requests": 0,
+        "replies": 0,
+        "reason": "今は返信を見送ります。"
+      },
+      {
+        "kind": "third",
+        "requests": 1,
+        "replies": 1,
+        "reason": "関心のある話題に返信しました。"
+      },
+      {
+        "kind": "cap",
+        "requests": 0,
+        "replies": 0,
+        "reason": "ナビの24時間の活動枠を使い切りました。"
+      }
+    ],
+    "usage": {
+      "reserved": 2112,
+      "estimated": 313,
+      "unknown": 0,
+      "input": 936,
+      "output": 389,
+      "overrun": 0
+    }
+  },
+  "totalMicros": 136971
+}

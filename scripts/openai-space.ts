@@ -6,6 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { Navi } from '../src/core.ts';
 import { TeamActivity } from '../src/team-activity.ts';
 import { teamModel, terms } from '../src/team-model.ts';
+import { rates } from './openai-models.ts';
 import { ValidationBudget } from './validation-budget.ts';
 
 const [root, flag, ...extra] = process.argv.slice(2);
@@ -36,11 +37,13 @@ let token = '',
   calls = 0,
   posted = 0;
 db.grantActivity(project, 'navi', (key: string) => (token = key));
+const name = 'gpt-6-luna';
+const [inputRate, outputRate] = rates[name];
 const model = teamModel({
   NAVI_T1_PROVIDER: 'openai',
-  NAVI_T1_MODEL: 'gpt-5.4-nano',
-  NAVI_T1_INPUT_RATE: '200',
-  NAVI_T1_OUTPUT_RATE: '1250',
+  NAVI_T1_MODEL: name,
+  NAVI_T1_INPUT_RATE: String(inputRate),
+  NAVI_T1_OUTPUT_RATE: String(outputRate),
   NAVI_T1_DAILY_MICROS: '4000',
   OPENAI_API_KEY: process.env.OPEN_AI_API_KEY || process.env.OPENAI_API_KEY,
 })!;

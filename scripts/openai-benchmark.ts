@@ -2,15 +2,8 @@ import { Navi } from '../src/core.ts';
 import { teamModel, teamPrompt, terms, infer } from '../src/team-model.ts';
 import { ValidationBudget } from './validation-budget.ts';
 
-// Standard text rates in micro-USD per thousand tokens. No cache discount.
-const rates: Record<string, [number, number]> = {
-  'gpt-4.1-mini': [400, 1600],
-  'gpt-4.1': [2000, 8000],
-  'gpt-5.4-nano': [200, 1250],
-  'gpt-5.4-mini': [750, 4500],
-  'gpt-5.4': [2500, 15000],
-  'gpt-5.5': [5000, 30000],
-};
+import { rates, current, catalogue } from './openai-models.ts';
+
 const cases: [string, string, RegExp, RegExp][] = [
   [
     'steps',
@@ -56,97 +49,114 @@ const cases: [string, string, RegExp, RegExp][] = [
   ],
   ['casual', '今日の小さな楽しみをひとつ教えて。最初は「僕」から始めて。', /^僕/, /楽|嬉|好|気|ほっと/],
 ];
-const live = process.argv.includes('--live');
-const names = process.argv.slice(2).filter((x) => x !== '--live');
-const selected = names.length ? [...new Set(names)] : Object.keys(rates);
-const n = new Navi(':memory:');
 const key = process.env.OPEN_AI_API_KEY || process.env.OPENAI_API_KEY;
-const models = selected.map((name) => {
-  if (!Object.hasOwn(rates, name)) throw Error('Unknown model');
-  const [i, o] = rates[name];
-  return teamModel({
-    NAVI_T1_PROVIDER: 'openai',
-    NAVI_T1_MODEL: name,
-    NAVI_T1_INPUT_RATE: String(i),
-    NAVI_T1_OUTPUT_RATE: String(o),
-    NAVI_T1_DAILY_MICROS: '1000000',
-    OPENAI_API_KEY: live ? key : 'offline',
-  })!;
-});
-const budget = new ValidationBudget();
-const tasks: {
-  round: number;
-  topic: string;
-  a: RegExp;
-  b: RegExp;
-  prompt: NonNullable<ReturnType<typeof teamPrompt>>;
-  m: (typeof models)[number];
-}[] = [];
-for (let round = 0; round < 2; round++) {
-  for (let k = 0; k < cases.length; k++) {
-    const [topic, text, a, b] = cases[k];
-    n.command('試験', {
-      op: 'profile',
-      profile: {
-        ...n.profile(),
-        first: topic === 'casual' ? '僕' : '私',
-        character: round ? '慎重な相棒' : '好奇心旺盛',
-        tone: round ? 'polite' : 'casual',
-      },
-    });
-    const prompt = teamPrompt(n, '試験', 'navi', '@navi #AI ' + text);
-    if (!prompt) throw Error('Rejected fixture ' + topic);
-    for (let j = 0; j < models.length; j++) {
-      const m = models[(k + round + j) % models.length];
-      tasks.push({ round, topic, a, b, prompt, m });
-    }
-  }
+if (process.argv.includes('--list')) {
+  if (process.argv.length !== 3 || !key) throw Error('Use --list alone with an OpenAI key');
+  const response = await fetch('https://api.openai.com/v1/models', {
+    headers: { Authorization: 'Bearer ' + key },
+    redirect: 'error',
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw Error('Model listing failed: ' + response.status);
+  const body = (await response.json()) as { data: { id: string }[] };
+  console.log(JSON.stringify(catalogue(body.data)));
+  process.exitCode = 0;
+} else {
+  await benchmark();
 }
-n.close();
-const max = tasks.reduce((sum, t) => sum + terms(t.m).run, 0);
-console.log(JSON.stringify({ live, max, requests: tasks.length, budget: budget.status() }));
-if (max > 2_000_000) throw Error('Batch maximum exceeded');
-let next = 0;
-const stopped = new Set<string>();
-async function worker() {
-  while (next < tasks.length) {
-    const { m, round, topic, prompt, a, b } = tasks[next++];
-    if (stopped.has(m.name)) continue;
-    const id = budget.reserve(m.name, terms(m).run);
-    const start = performance.now();
-    let usage,
-      reply,
-      failed = false;
-    try {
-      reply = await infer(m, prompt, AbortSignal.timeout(40000), (input, output, micros) => {
-        budget.settle(id, micros);
-        usage = { input, output, micros };
+async function benchmark() {
+  const live = process.argv.includes('--live');
+  const names = process.argv.slice(2).filter((x) => x !== '--live');
+  const selected = names.length ? [...new Set(names)] : current;
+  const n = new Navi(':memory:');
+
+  const models = selected.map((name) => {
+    if (!Object.hasOwn(rates, name)) throw Error('Unknown model');
+    const [i, o] = rates[name];
+    return teamModel({
+      NAVI_T1_PROVIDER: 'openai',
+      NAVI_T1_MODEL: name,
+      NAVI_T1_INPUT_RATE: String(i),
+      NAVI_T1_OUTPUT_RATE: String(o),
+      NAVI_T1_DAILY_MICROS: '1000000',
+      OPENAI_API_KEY: live ? key : 'offline',
+    })!;
+  });
+  const budget = new ValidationBudget();
+  const tasks: {
+    round: number;
+    topic: string;
+    a: RegExp;
+    b: RegExp;
+    prompt: NonNullable<ReturnType<typeof teamPrompt>>;
+    m: (typeof models)[number];
+  }[] = [];
+  for (let round = 0; round < 2; round++) {
+    for (let k = 0; k < cases.length; k++) {
+      const [topic, text, a, b] = cases[k];
+      n.command('試験', {
+        op: 'profile',
+        profile: {
+          ...n.profile(),
+          first: topic === 'casual' ? '僕' : '私',
+          character: round ? '慎重な相棒' : '好奇心旺盛',
+          tone: round ? 'polite' : 'casual',
+        },
       });
-    } catch {
-      failed = true;
-      if (!usage) stopped.add(m.name);
+      const prompt = teamPrompt(n, '試験', 'navi', '@navi #AI ' + text);
+      if (!prompt) throw Error('Rejected fixture ' + topic);
+      for (let j = 0; j < models.length; j++) {
+        const m = models[(k + round + j) % models.length];
+        tasks.push({ round, topic, a, b, prompt, m });
+      }
     }
-    console.log(
-      JSON.stringify({
-        model: m.name,
-        round,
-        topic,
-        ms: Math.round(performance.now() - start),
-        usage,
-        failed,
-        reply: reply ?? null,
-        hit: !!reply && a.test(reply) && b.test(reply),
-      }),
-    );
   }
-}
-try {
-  if (live) {
-    const results = await Promise.allSettled([worker(), worker()]);
-    for (const r of results) if (r.status === 'rejected') throw r.reason;
+  n.close();
+  const max = tasks.reduce((sum, t) => sum + terms(t.m).run, 0);
+  console.log(JSON.stringify({ live, max, requests: tasks.length, budget: budget.status() }));
+  if (max > 2_000_000) throw Error('Batch maximum exceeded');
+  let next = 0;
+  const stopped = new Set<string>();
+  async function worker() {
+    while (next < tasks.length) {
+      const { m, round, topic, prompt, a, b } = tasks[next++];
+      if (stopped.has(m.name)) continue;
+      const id = budget.reserve(m.name, terms(m).run);
+      const start = performance.now();
+      let usage,
+        reply,
+        failed = false;
+      try {
+        reply = await infer(m, prompt, AbortSignal.timeout(40000), (input, output, micros) => {
+          budget.settle(id, micros);
+          usage = { input, output, micros };
+        });
+      } catch {
+        failed = true;
+        if (!usage) stopped.add(m.name);
+      }
+      console.log(
+        JSON.stringify({
+          model: m.name,
+          round,
+          topic,
+          ms: Math.round(performance.now() - start),
+          usage,
+          failed,
+          reply: reply ?? null,
+          hit: !!reply && a.test(reply) && b.test(reply),
+        }),
+      );
+    }
   }
-  console.log(JSON.stringify({ end: budget.status() }));
-  if (stopped.size) process.exitCode = 1;
-} finally {
-  budget.close();
+  try {
+    if (live) {
+      const results = await Promise.allSettled([worker(), worker()]);
+      for (const r of results) if (r.status === 'rejected') throw r.reason;
+    }
+    console.log(JSON.stringify({ end: budget.status() }));
+    if (stopped.size) process.exitCode = 1;
+  } finally {
+    budget.close();
+  }
 }
