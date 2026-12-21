@@ -1,0 +1,369 @@
+[
+  {
+    "cap": 384,
+    "ops": false,
+    "report": [
+      {
+        "effort": "none",
+        "attempts": 16,
+        "completed": 16,
+        "accepted": 16,
+        "medianMs": 1001,
+        "input": 8878,
+        "output": 961,
+        "reasoning": 0,
+        "micros": 1598,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "low",
+        "attempts": 16,
+        "completed": 16,
+        "accepted": 16,
+        "medianMs": 1538,
+        "input": 8878,
+        "output": 1662,
+        "reasoning": 781,
+        "micros": 1948,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "medium",
+        "attempts": 16,
+        "completed": 16,
+        "accepted": 16,
+        "medianMs": 1370.5,
+        "input": 8878,
+        "output": 2111,
+        "reasoning": 1336,
+        "micros": 2174,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "high",
+        "attempts": 16,
+        "completed": 16,
+        "accepted": 16,
+        "medianMs": 1457,
+        "input": 8878,
+        "output": 2841,
+        "reasoning": 2041,
+        "micros": 2538,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "xhigh",
+        "attempts": 16,
+        "completed": 15,
+        "accepted": 15,
+        "medianMs": 1743.5,
+        "input": 8878,
+        "output": 3095,
+        "reasoning": 2322,
+        "micros": 2664,
+        "pendingMicros": 0,
+        "unfinished": [
+          "wish-1 max_output_tokens"
+        ]
+      },
+      {
+        "effort": "max",
+        "attempts": 16,
+        "completed": 13,
+        "accepted": 13,
+        "medianMs": 2388.5,
+        "input": 8878,
+        "output": 4333,
+        "reasoning": 3648,
+        "micros": 3284,
+        "pendingMicros": 0,
+        "unfinished": [
+          "wish-0 max_output_tokens",
+          "timing-0 max_output_tokens",
+          "wish-1 max_output_tokens"
+        ]
+      }
+    ]
+  },
+  {
+    "cap": 1536,
+    "ops": false,
+    "report": [
+      {
+        "effort": "none",
+        "attempts": 16,
+        "completed": 16,
+        "medianMs": 1012,
+        "input": 8878,
+        "output": 928,
+        "reasoning": 0,
+        "micros": 1580,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "low",
+        "attempts": 16,
+        "completed": 16,
+        "medianMs": 1354.5,
+        "input": 8878,
+        "output": 1476,
+        "reasoning": 535,
+        "micros": 1856,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "medium",
+        "attempts": 16,
+        "completed": 16,
+        "medianMs": 1395,
+        "input": 8878,
+        "output": 2177,
+        "reasoning": 1411,
+        "micros": 2206,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "high",
+        "attempts": 16,
+        "completed": 16,
+        "medianMs": 1490.5,
+        "input": 8878,
+        "output": 2883,
+        "reasoning": 2086,
+        "micros": 2559,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "xhigh",
+        "attempts": 16,
+        "completed": 16,
+        "medianMs": 1674.5,
+        "input": 8878,
+        "output": 3045,
+        "reasoning": 2284,
+        "micros": 2638,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "max",
+        "attempts": 16,
+        "completed": 16,
+        "medianMs": 2171.5,
+        "input": 8878,
+        "output": 4619,
+        "reasoning": 3813,
+        "micros": 3427,
+        "pendingMicros": 0,
+        "unfinished": []
+      }
+    ]
+  },
+  {
+    "cap": 384,
+    "ops": true,
+    "report": [
+      {
+        "effort": "none",
+        "attempts": 6,
+        "completed": 6,
+        "accepted": 4,
+        "numericMatches": 2,
+        "medianMs": 1305.5,
+        "input": 3660,
+        "output": 645,
+        "reasoning": 0,
+        "micros": 782,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "low",
+        "attempts": 6,
+        "completed": 5,
+        "accepted": 5,
+        "numericMatches": 3,
+        "medianMs": 2985.5,
+        "input": 3660,
+        "output": 1676,
+        "reasoning": 1356,
+        "micros": 1298,
+        "pendingMicros": 0,
+        "unfinished": [
+          "quota-1 max_output_tokens"
+        ]
+      },
+      {
+        "effort": "medium",
+        "attempts": 6,
+        "completed": 2,
+        "accepted": 2,
+        "numericMatches": 2,
+        "medianMs": 2962.5,
+        "input": 3660,
+        "output": 1919,
+        "reasoning": 1761,
+        "micros": 1420,
+        "pendingMicros": 0,
+        "unfinished": [
+          "quota-0 max_output_tokens",
+          "rollout-0 max_output_tokens",
+          "quota-1 max_output_tokens",
+          "rollout-1 max_output_tokens"
+        ]
+      },
+      {
+        "effort": "high",
+        "attempts": 6,
+        "completed": 2,
+        "accepted": 2,
+        "numericMatches": 2,
+        "medianMs": 2562,
+        "input": 3660,
+        "output": 1931,
+        "reasoning": 1796,
+        "micros": 1426,
+        "pendingMicros": 0,
+        "unfinished": [
+          "quota-0 max_output_tokens",
+          "rollout-0 max_output_tokens",
+          "quota-1 max_output_tokens",
+          "rollout-1 max_output_tokens"
+        ]
+      },
+      {
+        "effort": "xhigh",
+        "attempts": 6,
+        "completed": 2,
+        "accepted": 2,
+        "numericMatches": 2,
+        "medianMs": 2796,
+        "input": 3660,
+        "output": 1920,
+        "reasoning": 1790,
+        "micros": 1420,
+        "pendingMicros": 0,
+        "unfinished": [
+          "quota-0 max_output_tokens",
+          "rollout-0 max_output_tokens",
+          "quota-1 max_output_tokens",
+          "rollout-1 max_output_tokens"
+        ]
+      },
+      {
+        "effort": "max",
+        "attempts": 6,
+        "completed": 2,
+        "accepted": 2,
+        "numericMatches": 2,
+        "medianMs": 2710.5,
+        "input": 3660,
+        "output": 2065,
+        "reasoning": 1937,
+        "micros": 1493,
+        "pendingMicros": 0,
+        "unfinished": [
+          "quota-0 max_output_tokens",
+          "rollout-0 max_output_tokens",
+          "quota-1 max_output_tokens",
+          "rollout-1 max_output_tokens"
+        ]
+      }
+    ]
+  },
+  {
+    "cap": 1536,
+    "ops": true,
+    "report": [
+      {
+        "effort": "none",
+        "attempts": 6,
+        "completed": 6,
+        "numericMatches": 2,
+        "medianMs": 1303,
+        "input": 3660,
+        "output": 696,
+        "reasoning": 0,
+        "micros": 809,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "low",
+        "attempts": 6,
+        "completed": 6,
+        "numericMatches": 6,
+        "medianMs": 3503,
+        "input": 3660,
+        "output": 1962,
+        "reasoning": 1511,
+        "micros": 1442,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "medium",
+        "attempts": 6,
+        "completed": 6,
+        "numericMatches": 5,
+        "medianMs": 3698,
+        "input": 3660,
+        "output": 2544,
+        "reasoning": 2118,
+        "micros": 1732,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "high",
+        "attempts": 6,
+        "completed": 6,
+        "numericMatches": 6,
+        "medianMs": 4319.5,
+        "input": 3660,
+        "output": 3047,
+        "reasoning": 2636,
+        "micros": 1984,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "xhigh",
+        "attempts": 6,
+        "completed": 6,
+        "numericMatches": 6,
+        "medianMs": 4075,
+        "input": 3660,
+        "output": 3394,
+        "reasoning": 3015,
+        "micros": 2157,
+        "pendingMicros": 0,
+        "unfinished": []
+      },
+      {
+        "effort": "max",
+        "attempts": 6,
+        "completed": 4,
+        "numericMatches": 4,
+        "medianMs": 5076.5,
+        "input": 3660,
+        "output": 4946,
+        "reasoning": 4666,
+        "micros": 2934,
+        "pendingMicros": 0,
+        "unfinished": [
+          "quota-0 max_output_tokens",
+          "quota-1 max_output_tokens"
+        ]
+      }
+    ]
+  }
+]
