@@ -279,6 +279,75 @@ function sparkCard(s) {
    .join('')}
  <div class="row tiny">${open ? btn('企画に残す', 'sparkSave', s.id, 'primary') + (s.retry ? '' : btn('3日後に', 'sparkLater', s.id)) + btn('この話題を30日休む', 'sparkPass', s.id) : btn('試作案を練る', 'sparkDraft', s.id, 'primary') + btn('提案を閉じる', 'sparkDrop', s.id)}</div></article>`;
 }
+const revisionScope = (t) => t.mode.replace(/^extended-/, '');
+const canRevise = (t) => !t.archived && !/^前の会話[：:]/.test(t.user) &&
+  ['local', 'reflection', 'api', 'auto-api', 'gemini', 'auto-gemini'].includes(revisionScope(t));
+function revisionLink(t) {
+  if (!canRevise(t)) return '';
+  const status = t.revised ? (t.successor ? '訂正済み' : '撤回済み') : t.predecessor ? '訂正後' : '';
+  const next = v.turns.find(x => x.id === t.successor);
+  const canOpen = v.learning && (!t.revised || (next && canRevise(next) && !next.revised));
+  return (status ? badge(status) : '') +
+    (canOpen ? btn(t.revised ? '関連付けを確認' : '訂正・撤回', 'revision', t.id, 'journal-link') : '');
+}
+function openRevision(id) {
+  const prior = v.turns.find(t => t.id === id);
+  if (!prior || !canRevise(prior)) return;
+  const target = project, version = v.turnVersion;
+  const candidates = v.turns.filter(t => t.id > id && canRevise(t) && !t.revised &&
+    revisionScope(t) === revisionScope(prior) && (prior.revised ? t.id === prior.successor : !t.predecessor));
+  const dialog = document.createElement('dialog');
+  dialog.className = 'sharing';
+  dialog.setAttribute('aria-label', '会話検索の訂正・撤回');
+  dialog.innerHTML = `<h2>会話検索の訂正・撤回</h2>
+    <p>${esc(target)} ／ 元の発言　${date(prior.at)}</p>
+    <p class="excerpt">${esc(prior.user)}</p>
+    ${prior.revised ? '<strong>訂正後の発言</strong>' : candidates.length ?
+      `<label>訂正に使う後の発言<select style="width:100%;min-width:0">
+        <option value="">発言を選んでください</option>
+        ${candidates.map(t => `<option value="${t.id}">#${t.id}　${date(t.at)}　${esc(t.user.slice(0, 36))}</option>`).join('')}
+      </select></label>` :
+      '<p>訂正するには、同じ会話先で新しい内容を話してから元の発言を開いてください。</p>'}
+    <p class="excerpt" hidden></p>
+    <p>「前の会話：キーワード」で検索できます。訂正で結んだ発言と撤回した発言はAPI用の会話履歴から外れます。会話の表示、日誌、記憶、予約はそのままです。</p>
+    <div class="row"><button type="button">戻る</button>
+      ${!prior.revised ? '<button type="button" class="danger">検索から撤回</button>' : ''}
+      ${candidates.length ? `<button type="button" class="primary">${prior.revised ? '関連付けを解除' : '訂正を確定'}</button>` : ''}
+    </div>`;
+  document.body.append(dialog);
+  dialog.onclose = () => dialog.remove();
+  dialog.querySelector('button').onclick = () => dialog.close();
+  const apply = async (action, successor) => {
+    if (project !== target) return dialog.close();
+    dialog.close();
+    try {
+      await act('reviseTurn', { action, prior: id, successor, version, confirm: true });
+    } catch (err) { failure(err); }
+  };
+  if (!prior.revised) dialog.querySelector('.danger').onclick = () => {
+    if (confirm('この発言と、そこにつながる過去の発言を会話検索から撤回します。撤回は元に戻せません。続けますか？'))
+      apply('withdraw');
+  };
+  if (candidates.length) {
+    const select = dialog.querySelector('select');
+    const excerpt = dialog.querySelectorAll('.excerpt')[1];
+    const save = dialog.querySelector('.primary');
+    const update = () => {
+      const next = candidates.find(t => t.id === (select ? +select.value : prior.successor));
+      save.disabled = excerpt.hidden = !next;
+      excerpt.textContent = next ? '#' + next.id + '　' + date(next.at) + '\n' + next.user : '';
+      save.onclick = () => {
+        if (!next) return;
+        if (prior.revised && !confirm('解除すると、独立した発言は再び会話検索とAPI用の履歴の対象になります。解除しますか？')) return;
+        apply(prior.revised ? 'unlink' : 'replace', next.id);
+      };
+    };
+    if (select) select.onchange = update;
+    update();
+  }
+  dialog.showModal();
+}
+
 function chat() {
   const p = v.effective;
   return (
@@ -290,7 +359,7 @@ function chat() {
       : '') +
     v.turns
       .map(
-        (t) => `<div class="msg me"><p>${esc(t.user)}</p></div>
+        (t) => `<div class="msg me"><p>${esc(t.user)}</p>${revisionLink(t)}</div>
  <div class="msg"><strong>${esc(p.name)}</strong> <small>${date(t.at)} · ${t.mode.endsWith('api') ? 'OpenAI API' : t.mode.endsWith('gemini') ? 'Gemini API' : 'ローカル'}${t.archived ? ' · 文脈から除外' : ''}</small><p>${esc(t.answer)}</p>${v.workshop.list.some((i) => i.turn === t.id) ? '<button type="button" data-tab="7" class="journal-link">企画に追加しました　›</button>' : ''}${v.journal.entries.some((e) => e.turn === t.id) ? '<button type="button" data-tab="6" class="journal-link">日誌に記録しました　›</button>' : ''}
  ${
    t.lesson
@@ -1101,6 +1170,7 @@ async function show(poll = false) {
     state.phone,
     state.decisions,
     state.turns[0]?.id,
+    state.turnVersion,
     phoneQR && phoneQR.until > Date.now(),
     state.sparks,
     state.interests,
@@ -1249,6 +1319,7 @@ document.addEventListener('click', async (e) => {
   if (!b || !v) return;
   const { tab: i, op, id } = b.dataset;
   try {
+    if (op === 'revision') return openRevision(+id);
     if (op === 'sharing') return sharing(+id);
     if (op === 'agendaCancel' || op === 'agendaStatus') {
       const cancel = op === 'agendaCancel';

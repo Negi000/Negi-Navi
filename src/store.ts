@@ -17,6 +17,19 @@ export class Store {
       CREATE TABLE IF NOT EXISTS dialogueCalls(id INTEGER PRIMARY KEY AUTOINCREMENT,at INTEGER NOT NULL,engine TEXT NOT NULL,cap INTEGER NOT NULL,input INTEGER,output INTEGER);
       CREATE INDEX IF NOT EXISTS dialogue_time ON dialogueCalls(at);
       CREATE TABLE IF NOT EXISTS turns(id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT, user TEXT, answer TEXT, at INTEGER, mode TEXT, archived INTEGER DEFAULT 0);
+      CREATE TABLE IF NOT EXISTS turnRevisions(
+        prior INTEGER PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+        successor INTEGER UNIQUE REFERENCES turns(id) ON DELETE SET NULL CHECK(successor>prior));
+      CREATE TRIGGER IF NOT EXISTS archiveDetachedCorrection BEFORE DELETE ON turns
+        BEGIN
+          UPDATE turns SET archived=1 WHERE id=(SELECT successor FROM turnRevisions WHERE prior=OLD.id);
+        END;
+      CREATE VIEW IF NOT EXISTS revisionTurns AS
+        SELECT t.*,r.prior IS NOT NULL AS revised,r.successor,b.prior AS predecessor
+        FROM turns t LEFT JOIN turnRevisions r ON r.prior=t.id
+        LEFT JOIN turnRevisions b ON b.successor=t.id;
+      CREATE VIEW IF NOT EXISTS modelTurns AS
+        SELECT * FROM revisionTurns WHERE revised=0 AND predecessor IS NULL;
       CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,kind TEXT,name TEXT,norm TEXT,value TEXT,source TEXT,at INTEGER,version INTEGER,UNIQUE(project,norm));
       CREATE TABLE IF NOT EXISTS diary(turn INTEGER PRIMARY KEY REFERENCES turns ON DELETE CASCADE,project TEXT,day TEXT,at INTEGER,stage TEXT,body TEXT,search TEXT,topic TEXT,version INTEGER DEFAULT 1);
       CREATE INDEX IF NOT EXISTS diary_subject ON diary(project,topic,turn);

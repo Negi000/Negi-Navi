@@ -1,0 +1,61 @@
+import type { Navi } from './core.ts';
+import { check, number, rank } from './domain.ts';
+
+const lookup = /^前の会話[：:]/;
+const scope = (mode: string) => mode.replace(/^extended-/, '');
+const editable = (t: any) =>
+  t && !t.archived && /^(local|reflection|(?:extended-)?(?:auto-)?api|(?:auto-)?gemini)$/.test(t.mode)
+  && !lookup.test(t.user);
+
+// Run inside Navi.command's transaction. A missing successor is a tombstone,
+// including when SQLite removes a referenced correction.
+export function reviseTurn(n: Navi, project: string, a: any) {
+  check(a.confirm === true && n.learning(project));
+  check(number(a.version, 0) === n.row('SELECT revision FROM settings').revision,
+    '会話の設定が変わりました。開き直してください。');
+  const get = (id: unknown) => n.row(
+    'SELECT * FROM revisionTurns WHERE project=? AND id=?', project, number(id));
+  const prior = get(a.prior);
+  check(editable(prior));
+  if (a.action === 'unlink') {
+    const next = get(a.successor);
+    check(editable(next) && prior.successor === next.id && !next.revised);
+    n.run('DELETE FROM turnRevisions WHERE prior=? AND successor=?', prior.id, next.id);
+  } else {
+    check(!prior.revised);
+    let successor = null;
+    if (a.action === 'replace') {
+      const next = get(a.successor);
+      check(editable(next) && next.id > prior.id && !next.revised && !next.predecessor
+        && scope(next.mode) === scope(prior.mode), '同じ会話先の新しい発言を選んでください。');
+      successor = next.id;
+    } else check(a.action === 'withdraw' && a.successor == null);
+    n.run('INSERT INTO turnRevisions(prior,successor) VALUES(?,?)', prior.id, successor);
+  }
+  n.run('UPDATE settings SET revision=revision+1');
+  return a.action === 'unlink' ? '訂正の関連付けを解除しました。'
+    : a.action === 'withdraw' ? '会話検索から撤回しました。' : '訂正を会話検索に反映しました。';
+}
+
+export function previousTurns(n: Navi, project: string, query: string, phone: boolean) {
+  const rows = n.rows(
+    'SELECT id,user,at,mode,predecessor,revised,successor FROM revisionTurns WHERE project=? AND archived=0 ORDER BY id DESC LIMIT 500',
+    project,
+  );
+  // A hidden or unavailable intermediate turn invalidates descendants as well.
+  const valid = new Set<number>();
+  for (const t of [...rows].reverse()) {
+    if (!t.predecessor || valid.has(t.predecessor)) valid.add(t.id);
+  }
+  // Newest first: an absent or invalid successor never falls back to the old text.
+  const resolved = new Map<number, typeof rows[number]>();
+  const found = new Map<number, typeof rows[number]>();
+  for (const t of rows) {
+    if (!valid.has(t.id) || lookup.test(t.user) || (phone && (t.revised || t.predecessor))) continue;
+    const current = t.revised ? resolved.get(t.successor) : t;
+    if (!current || scope(current.mode) !== scope(t.mode)) continue;
+    resolved.set(t.id, current);
+    if (rank(query, '', t.user) > 0) found.set(current.id, current);
+  }
+  return [...found.values()].sort((a, b) => b.id - a.id).slice(0, 3);
+}

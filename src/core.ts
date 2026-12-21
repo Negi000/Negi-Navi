@@ -1,3 +1,4 @@
+import { previousTurns, reviseTurn } from './turn-revisions.ts';
 import { conversationContext, contextGuide } from './conversation-context.ts';
 import {
   conversationHint,
@@ -360,6 +361,8 @@ export class Navi extends Workshop {
     project = str(project, 60);
     return this.tx(() => {
       switch (a.op) {
+        case 'reviseTurn':
+          return reviseTurn(this, project, a);
         case 'setWish':
           return setWish(this, project, a);
         case 'closeInterest':
@@ -510,6 +513,7 @@ export class Navi extends Workshop {
       project,
       profile: this.profile(),
       effective: this.effective(project),
+      turnVersion: this.row('SELECT revision FROM settings').revision,
       learning: this.learning(project),
       journal: this.companionView(project, query),
       interests: questions,
@@ -529,7 +533,7 @@ export class Navi extends Workshop {
         'SELECT project FROM mobile UNION SELECT project FROM activityLink UNION SELECT project FROM inbox UNION SELECT project FROM ideas UNION SELECT project FROM turns UNION SELECT project FROM memories UNION SELECT project FROM tasks UNION SELECT project FROM events',
       ).map((p) => p.project),
       turns: this.rows(
-        'SELECT t.*,e.lesson FROM turns t LEFT JOIN evidence e ON e.turn=t.id WHERE project=? ORDER BY t.id DESC LIMIT 50',
+        'SELECT t.*,e.lesson FROM revisionTurns t LEFT JOIN evidence e ON e.turn=t.id WHERE project=? ORDER BY t.id DESC LIMIT 50',
         project,
       ).reverse(),
       memories: this.search(project, query),
@@ -645,6 +649,7 @@ export class Navi extends Workshop {
     useGemini = false,
     auto?: { phoneAuth?: () => void },
     confirmedContext?: string | typeof reviewBeforeModel,
+    phoneLookup = false,
   ) {
     const provider = useGemini ? this.gemini : this.provider;
     const mode = useGemini ? 'gemini' : 'api';
@@ -759,17 +764,12 @@ export class Navi extends Workshop {
     }
     if (/^前の会話[：:]/.test(user)) {
       const q = str(user.slice('前の会話：'.length), 100);
-      const prior = this.rows(
-        'SELECT user,at FROM turns WHERE archived=0 AND project=? ORDER BY id DESC LIMIT 500',
-        project,
-      )
-        .filter((t) => !/^前の会話[：:]/.test(t.user) && rank(q, '', t.user) > 0)
-        .slice(0, 3);
+      const prior = previousTurns(this, project, q, !!auto?.phoneAuth || phoneLookup);
       return this.record(
         project,
         user,
         prior
-          .map((t) => new Date(t.at).toLocaleDateString('ja-JP', { timeZone: p.zone }) + '　' + t.user)
+          .map((t) => new Date(t.at).toLocaleDateString('ja-JP', { timeZone: p.zone }) + (t.predecessor ? '　訂正後　' : '　') + t.user)
           .join('\n') || '一致する発言は見つかりません。',
         'local',
       );
@@ -971,7 +971,7 @@ export class Navi extends Workshop {
     const history =
       context?.history ??
       this.rows(
-        'SELECT user,answer FROM turns WHERE archived=0 AND project=? AND mode=? ORDER BY id DESC LIMIT 4',
+        'SELECT user,answer FROM modelTurns WHERE archived=0 AND project=? AND mode=? ORDER BY id DESC LIMIT 4',
         project,
         mode,
       ).reverse();

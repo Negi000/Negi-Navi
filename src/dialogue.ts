@@ -177,7 +177,7 @@ export async function compose(
     (learning
       ? n
           .rows(
-            'SELECT user,answer FROM turns WHERE project=? AND mode=? AND archived=0 AND at>? ORDER BY id DESC LIMIT 2',
+            'SELECT user,answer FROM modelTurns WHERE project=? AND mode=? AND archived=0 AND at>? ORDER BY id DESC LIMIT 2',
             p,
             mode,
             n.now() - 30 * 60000,

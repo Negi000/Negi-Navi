@@ -40,7 +40,7 @@ export function conversationContext(
   let remaining = 24_576;
   const pending: { id: number; entry: Entry; recent: boolean }[] = [];
   let pendingBytes = 0;
-  const rows = n.db.prepare(`SELECT id,user,answer,at,mode FROM turns
+  const rows = n.db.prepare(`SELECT id,user,answer,at,mode,revised,predecessor FROM revisionTurns
     WHERE project=? AND mode IN (?,?) AND archived=0 AND at BETWEEN ? AND ? ORDER BY id DESC`);
   for (const row of rows.iterate(project, mode, 'extended-' + mode, now - 30 * 24 * 60 * minute, now)) {
     const user = String(row.user);
@@ -49,6 +49,12 @@ export function conversationContext(
     if (!allowed(user)) {
       excluded.unsafe++;
       if (change) break;
+      pending.length = 0;
+      pendingBytes = 0;
+      continue;
+    }
+    if (row.revised || row.predecessor) {
+      excluded.unrelated += pending.length;
       pending.length = 0;
       pendingBytes = 0;
       continue;

@@ -551,7 +551,7 @@ export class Phone {
           ...notes.map((text) => '相談メモ（要確認）　' + text),
         ].join('\n');
       } else if (!s) {
-        const r = await n.chat(p, user);
+        const r = await n.chat(p, user, false, false, false, undefined, undefined, true);
         if (r.id)
           n.run(
             "UPDATE turns SET mode=CASE mode WHEN 'reflection' THEN 'phone-0-social' ELSE 'phone-0-local' END WHERE id=? AND mode IN ('local','reflection')",
