@@ -1,3 +1,4 @@
+import { compareLocal } from './outcome.ts';
 import { randomUUID } from 'node:crypto';
 import type { Navi } from './core.ts';
 import { check, choice, number, str } from './domain.ts';
@@ -49,7 +50,7 @@ function preview(row: any) {
 }
 
 export function shareCommand(n: Navi, project: string, a: Record<string, unknown>) {
-  const action = choice(a.action, ['list', 'open', 'save', 'review', 'revoke', 'delete'] as const);
+  const action = choice(a.action, ['list', 'open', 'compare', 'save', 'review', 'revoke', 'delete'] as const);
   if (action === 'list') {
     const before = a.before === undefined ? Number.MAX_SAFE_INTEGER : number(a.before);
     return n
@@ -70,6 +71,12 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
     const row = read();
     if (action === 'open') return row ? preview(row) : null;
     check(a.stamp === (row?.stamp ?? null), stale);
+    if (action === 'compare') {
+      check(row && row.checkedAt !== null, stale);
+      const { content } = preview(row);
+      check(content.kind === 'request', '確認済みの開発依頼を選んでください。');
+      return compareLocal(n, project, content, a);
+    }
     // Every transition rotates the edit token, including undo and re-confirmation.
     const stamp = randomUUID();
     if (action === 'save') {

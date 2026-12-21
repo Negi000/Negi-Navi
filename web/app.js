@@ -394,13 +394,49 @@ function sharing(planId) {
       <p>${c.kind === 'agenda' ? '議題の提出はT2' : '正式な依頼はT3'}の接続待ちです。内容を確認しても送信・実行されません。接続後も提出には改めて操作が必要です。</p>
       ${complete ? '' : empty('案件IDと3項目を入力すると確認できます。')}
       <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', 'この版の内容を確認した', true) : ''}
+      ${done && c.kind === 'request' ? button('compareForm','成果と照合',true) : ''}
       ${button('edit','編集')}${button('delete','下書きを削除')}${button('list','下書き一覧')}</div>`);
+  }
+  function compareForm() {
+    const reports = v.tasks.filter(t => {
+      const r = t.reports[0];
+      return r && !r.status && ['review','done','blocked'].includes(r.stage);
+    });
+    paint(`<h2>成果と希望を照らし合わせる</h2>
+      <small>${heading(current)} ／ ${esc(current.content.remote)}</small>
+      <p>${esc(current.content.goal)}</p>
+      <p>この下書きは未提出です。同じ案件内の報告を選び、比較したい依頼か確認してください。対応関係は保存しません。</p>
+      ${reports.map(t => {
+        const r=t.reports[0];
+        return card(`<small>依頼 #${t.id} ／ ${esc(r.label)} ／ ${date(r.at)}</small>
+          <p>${esc(t.body)}</p><p class="excerpt">${esc(r.body)}</p>
+          ${button('report-'+t.id+'-'+r.id,'この報告と比較')}`);
+      }).join('')}
+      <form data-compare="1"><label>手元の報告文（保存なし）
+        <textarea name="body" required rows="5" maxlength="3000" placeholder="例　1000歩で笑顔になった。0歩で元の表情に戻らない。"></textarea>
+      </label>${send('この文章と比較')}</form>
+      ${button('back','下書きに戻る')}`);
+  }
+  function result(x) {
+    const states={limit:'数値が範囲外',problem:'問題の可能性',scope:'範囲を要確認',missing:'根拠不足',mention:'言及あり',reported:'結果の記述あり',conflict:'記述が混在'};
+    paint(`<h2>${esc(v.effective.name)}の見立て</h2>
+      <small>${heading(current)} ／ ${esc(current.content.remote)}</small>
+      <p>${esc(x.source)} · 独立検証は未確認</p>
+      <p class="excerpt">${esc(x.summary)}</p>
+      <strong>次に聞くなら</strong><p>${esc(x.question)}</p>
+      <details><summary>照合した報告の全文</summary><p class="excerpt">${esc(x.body)}</p></details>
+      <p>言葉や数値から関連箇所を探した結果です。成果物の動作や採否は判定していません。</p>
+      ${x.rows.map(r => card(`<small>${r.label}</small> ${badge(states[r.state])}
+        <p><strong>${esc(r.text)}</strong></p>${r.quotes.map(q=>'<p class="excerpt">「'+esc(q)+'」</p>').join('')}
+        <p>${esc(r.reason)}</p>`)).join('')}
+      <div class="row">${button('compareForm','別の報告と比較')}${button('back','下書きに戻る')}</div>`);
   }
   async function run(action, extra = {}) {
     if (busy) return;
     busy = true;
     try {
       const { value } = await call('sharing', { action, plan, stamp: current?.stamp ?? null, ...extra });
+      if (action === 'compare') return result(value);
       if (action === 'list') {
         paint('<h2>共有の下書き</h2>' + (value.map((d) => card(
           '<small>' + heading(d) + '</small><p>' + kinds[d.content.kind] + ' ／ ' + esc(d.content.remote || '未指定') +
@@ -428,6 +464,11 @@ function sharing(planId) {
     const a = e.target.dataset.action;
     if (!a || busy) return;
     if (a === 'close') return dialog.close();
+    if (a === 'compareForm') return compareForm();
+    if (a.startsWith('report-')) {
+      const [,task,report]=a.split('-');
+      return run('compare',{source:'report',task:+task,report:+report});
+    }
     if (a === 'edit') return edit();
     if (a === 'back') return review();
     if (Object.hasOwn(labels, a)) {
@@ -446,6 +487,7 @@ function sharing(planId) {
   dialog.onsubmit = (e) => {
     e.preventDefault();
     e.stopPropagation();
+    if (e.target.dataset.compare) return run('compare',{source:'manual',body:e.target.elements.body.value});
     run('save', { content: Object.fromEntries(new FormData(e.target)) });
   };
   dialog.onclose = () => dialog.remove();
