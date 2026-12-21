@@ -1,0 +1,79 @@
+{
+  "arch": "x64",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+  "node": "v24.22.3",
+  "results": [
+    {
+      "days": 180,
+      "turns": 1440,
+      "diary": 360,
+      "roots": 32,
+      "dbMiB": 0.74,
+      "poll": {
+        "count": 55,
+        "processWriteBytes": 0,
+        "p50Ms": 0.16,
+        "p95Ms": 7.41,
+        "meanCpuMs": 0.98
+      },
+      "review": {
+        "count": 20,
+        "processWriteBytes": 0,
+        "p50Ms": 7.59,
+        "p95Ms": 9.29,
+        "meanCpuMs": 8.3
+      },
+      "screen": {
+        "count": 20,
+        "processWriteBytes": 0,
+        "p50Ms": 10.47,
+        "p95Ms": 14.13,
+        "meanCpuMs": 12.04
+      },
+      "changed": {
+        "count": 10,
+        "processWriteBytes": 667648,
+        "p50Ms": 12.36,
+        "p95Ms": 32.37,
+        "meanCpuMs": 14.81
+      },
+      "peakRssMiB": 100.87
+    },
+    {
+      "days": 1096,
+      "turns": 8768,
+      "diary": 2192,
+      "roots": 32,
+      "dbMiB": 2.08,
+      "poll": {
+        "count": 55,
+        "processWriteBytes": 0,
+        "p50Ms": 0.13,
+        "p95Ms": 14.76,
+        "meanCpuMs": 1.29
+      },
+      "review": {
+        "count": 20,
+        "processWriteBytes": 0,
+        "p50Ms": 14.74,
+        "p95Ms": 17.71,
+        "meanCpuMs": 18.17
+      },
+      "screen": {
+        "count": 20,
+        "processWriteBytes": 0,
+        "p50Ms": 20.11,
+        "p95Ms": 31.1,
+        "meanCpuMs": 21.91
+      },
+      "changed": {
+        "count": 10,
+        "processWriteBytes": 790528,
+        "p50Ms": 23.54,
+        "p95Ms": 26.98,
+        "meanCpuMs": 25.34
+      },
+      "peakRssMiB": 176.38
+    }
+  ]
+}

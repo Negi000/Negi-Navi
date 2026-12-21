@@ -22,6 +22,12 @@
 
 Teamsは参加者の接続先と能力を管理する。AI同士の共有発言はTeamsを通す。個人用の端末が全通信を中継する必要はない。同じPiで動かす場合も、各プロセスのDB・資格情報・書き込み権限は分ける。
 
+## Teamsの開発状況と運用目標
+
+[Task3のOS共通化と省メモリ化](https://github.com/Negi000/Negi-Teams/blob/09614e67317c3c2e8c709c12b47819d2ae73c52f/docs/ops/task3-portable-execution-p0.ja.md) は上の責務を維持。通常PC停止中にもPiで開発を一巡し、必要な作業を端末間で引き渡せることを目指す。Teams Coreが実行先、承認、停止、作業枠を管理する。Naviは個人の相談・振り返りと同居時の応答性を担当する。
+
+Teamsの移植ブランチは起動前のARM64試験まで進んだ。Windows専用ランタイムの制限は継続。Pi実機での実行、PCとの引き渡し、T1との統合は未確認。Task3の移植と参加者向け正式依頼T3は別工程。[Naviの計測方法](PERSONAL-OUTCOMES.md)を参照。
+
 ## 現状と目標を分ける
 
 追記　以下は設計時点の記録。T1とNavi v0.29の接続は[確認済み](PARTICIPANT.md)。
