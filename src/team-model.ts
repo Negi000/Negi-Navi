@@ -9,6 +9,7 @@ const maxInput = 4096,
   cap = 384;
 export type TeamModel = {
   provider?: 'openai' | 'gemini' | 'anthropic';
+  effort?: 'low' | 'medium';
   name: string;
   inputRate: number;
   outputRate: number;
@@ -27,7 +28,15 @@ export function terms(m: TeamModel) {
     check(Number.isSafeInteger(x) && x > 0 && x <= 1_000_000_000);
   const run = cost(m);
   check(run <= daily);
-  return { provider: m.provider ?? 'openai', name, inputRate, outputRate, daily, run };
+  return {
+    provider: m.provider ?? 'openai',
+    name,
+    inputRate,
+    outputRate,
+    daily,
+    run,
+    ...(m.effort ? { effort: m.effort } : {}),
+  };
 }
 
 // Single text turn. Never enable tools, history or prompt caching.
@@ -62,15 +71,18 @@ export function teamModel(env: NodeJS.ProcessEnv): TeamModel | undefined {
   check(name);
   const provider = env.NAVI_T1_PROVIDER ?? 'openai';
   check(provider === 'openai' || provider === 'gemini' || provider === 'anthropic');
+  const effort = env.NAVI_T1_REASONING_EFFORT;
+  check(effort === undefined || (provider === 'openai' && (effort === 'low' || effort === 'medium')));
   const [key, adapter] =
     provider === 'gemini'
       ? [env.GEMINI_API_KEY, (key: string, model: string) => geminiResponses(key, model, true)]
       : provider === 'anthropic'
         ? [env.ANTHROPIC_API_KEY, claudeMessages]
-        : [env.OPENAI_API_KEY, responses];
+        : [env.OPENAI_API_KEY, (key: string, model: string) => responses(key, model, effort)];
   check(key?.trim());
   const m: TeamModel = {
     provider,
+    effort,
     name,
     inputRate: Number(env.NAVI_T1_INPUT_RATE),
     outputRate: Number(env.NAVI_T1_OUTPUT_RATE),

@@ -927,7 +927,7 @@ function participantPanel() {
     if (a.pricing) {
       const { name, daily, run } = a.pricing;
       const { reserved, estimated, unknown, input, output } = a.spending;
-      controls += `<p>${esc(teamProvider[a.pricing.provider])} ／ ${esc(name)}　1回 ${run} µUSD<br>24時間の予約 ${reserved} / ${daily} µUSD<br>報告分の概算 ${estimated} µUSD　利用量未確認 ${unknown} 件<br>入力 ${input} ・ 出力 ${output} トークン</p>
+      controls += `<p>${esc(teamProvider[a.pricing.provider])} ／ ${esc(name)}${a.pricing.effort ? ' ／ 推論量 ' + esc(a.pricing.effort) : ''}　1回 ${run} µUSD<br>24時間の予約 ${reserved} / ${daily} µUSD<br>報告分の概算 ${estimated} µUSD　利用量未確認 ${unknown} 件<br>入力 ${input} ・ 出力 ${output} トークン</p>
       <p class="dim">「@${esc(x.agent)} #AI 」で始まる親投稿の本文を外部に送信します。100万 µUSD = 1 米ドル。単価は設定値です。</p>`;
     }
     if (a.enabled) {
@@ -1236,7 +1236,7 @@ document.addEventListener('click', async (e) => {
       const { epoch, remote, agent, activity: { channel, limit, pricing } } = v.participant;
       const enabled = id === 'on';
       const details = pricing
-        ? `「@${agent} #AI 」で始まる親投稿の本文とナビの口調・価値観の分類を ${teamProvider[pricing.provider]}（${pricing.name}）に送信し、個別確認なしで回答を投稿します。入力／出力の設定単価は千トークンあたり ${pricing.inputRate}／${pricing.outputRate} µUSD、1回の予約は ${pricing.run} µUSD、24時間の上限は ${pricing.daily} µUSD です。実際の請求額は異なる場合があります。`
+        ? `「@${agent} #AI 」で始まる親投稿の本文とナビの口調・価値観の分類を ${teamProvider[pricing.provider]}（${pricing.name}${pricing.effort ? ' ／ 推論量 ' + pricing.effort : ''}）に送信し、個別確認なしで回答を投稿します。入力／出力の設定単価は千トークンあたり ${pricing.inputRate}／${pricing.outputRate} µUSD、1回の予約は ${pricing.run} µUSD、24時間の上限は ${pricing.daily} µUSD です。実際の請求額は異なる場合があります。`
         : '最近の関心に合う投稿やナビ宛ての投稿に、ナビの口調や価値観を反映して個別確認なしで返信します。関心が相手に伝わることがあります。無課金です。';
       if (enabled && !confirm(`${remote} の ${channel} で24時間に最大${limit}回。
 ${details}

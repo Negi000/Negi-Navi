@@ -2,7 +2,7 @@ import test, { type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Navi, type Provider } from '../src/core.ts';
 import { TeamActivity, ActivityRejected } from '../src/team-activity.ts';
-import { teamPrompt, teamModel, terms, infer } from '../src/team-model.ts';
+import { teamPrompt, teamModel, terms, infer, type TeamModel } from '../src/team-model.ts';
 import { Participant } from '../src/participant.ts';
 
 const project = 'ホーム',
@@ -294,3 +294,48 @@ for (const provider of ['gemini', 'anthropic']) {
     assert.equal(await run(), undefined);
   });
 }
+
+test('OpenAI reasoning effort is explicit, scoped to model consent, and sent without changing the cap', async (t) => {
+  const env = {
+    OPENAI_API_KEY: 'fixture',
+    NAVI_T1_MODEL: 'gpt-6.3-astra',
+    NAVI_T1_INPUT_RATE: '10000',
+    NAVI_T1_OUTPUT_RATE: '40000',
+    NAVI_T1_DAILY_MICROS: '100000',
+  };
+  const { n } = fixture(t, async () => answer);
+  const build = (effort: string) => teamModel({ ...env, NAVI_T1_REASONING_EFFORT: effort })!;
+  assert.throws(() => build('unknown'));
+  assert.throws(() =>
+    teamModel({
+      ...env,
+      NAVI_T1_REASONING_EFFORT: 'low',
+      NAVI_T1_PROVIDER: 'gemini',
+      GEMINI_API_KEY: 'fixture',
+    }),
+  );
+  const open = (model: TeamModel) => {
+    const a = new TeamActivity(n, project, agent, { model, channel, token, limit: 3 });
+    a.bind('test-effort');
+    return a;
+  };
+  const low = build('low');
+  open(low).set(true);
+  assert.equal(open(low).view().enabled, true);
+  assert.equal(open(build('medium')).view().enabled, false);
+  assert.equal(open(teamModel(env)!).view().enabled, false);
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const req = JSON.parse(String(init.body));
+    assert.deepEqual(req.reasoning, { effort: 'low' });
+    assert.equal(req.max_output_tokens, 384);
+    return Response.json({
+      status: 'completed',
+      usage: { input_tokens: 80, output_tokens: 50 },
+      output: [{ content: [{ type: 'output_text', text: answer }] }],
+    });
+  });
+  assert.equal(
+    await infer(low, teamPrompt(n, project, agent, question)!, new AbortController().signal, () => {}),
+    answer,
+  );
+});

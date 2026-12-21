@@ -176,6 +176,7 @@ Node.js 24 で、依存関係を導入した信頼済みの両リポジトリを
 |---|---|
 | NAVI_T1_PROVIDER | openai、gemini、anthropic のいずれか。モデル名だけを指定した旧設定は openai として扱う |
 | NAVI_T1_MODEL | 選択した API で利用できるテキストモデルの ID。ローカル方式に戻すときは PROVIDER と MODEL の両方を外す |
+| NAVI_T1_REASONING_EFFORT | OpenAI の対応モデルのみ low または medium。省略時は API の既定値。変更時は自律活動の同意を取り直す。推論を含む出力上限は384のまま |
 | NAVI_T1_INPUT_RATE / NAVI_T1_OUTPUT_RATE | 入力・出力それぞれ千トークンあたりの µUSD。端数は切り上げ、割引を前提にしない |
 | NAVI_T1_DAILY_MICROS | Navi の同じローカル案件で直近24時間に予約できる µUSD の上限。1回分以上が必要 |
 

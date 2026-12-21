@@ -9,6 +9,8 @@
   "scripts": {
     "trial:openai": "node --use-env-proxy scripts/openai-trial.ts",
     "bench:openai": "node --use-env-proxy scripts/openai-benchmark.ts",
+    "bench:efficiency": "node --use-env-proxy scripts/openai-efficiency.ts",
+    "report:efficiency": "node scripts/efficiency-report.ts",
     "bench:space": "node --use-env-proxy scripts/openai-space.ts",
     "test:t1": "node scripts/participant-e2e.ts",
     "simulate:team": "node scripts/team-month.ts",

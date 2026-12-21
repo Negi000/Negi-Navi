@@ -67,7 +67,7 @@ type Prompt = {
   usage?: (input: number, output: number) => void;
 };
 export type Provider = (request: Prompt) => Promise<string | { answer: string; observation: unknown }>;
-export function responses(apiKey: string, model: string): Provider {
+export function responses(apiKey: string, model: string, effort?: 'low' | 'medium'): Provider {
   return async ({ review, cap, usage, signal, ...prompt }) => {
     const format = review
       ? {
@@ -89,7 +89,14 @@ export function responses(apiKey: string, model: string): Provider {
     const r = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + apiKey },
-      body: JSON.stringify({ model, ...format, ...prompt, store: false, max_output_tokens: cap ?? 1200 }),
+      body: JSON.stringify({
+        model,
+        ...format,
+        ...prompt,
+        store: false,
+        max_output_tokens: cap ?? 1200,
+        ...(effort ? { reasoning: { effort } } : {}),
+      }),
       redirect: 'error',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
     });

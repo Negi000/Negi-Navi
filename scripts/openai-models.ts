@@ -6,6 +6,7 @@ export const rates: Record<string, [number, number]> = {
   'gpt-6-luna': [125, 500],
   'gpt-6.1-terra': [1250, 5000],
   'gpt-6.2-sol': [2500, 10000],
+  'gpt-6.2-astra': [10000, 40000],
   'gpt-6.3-astra': [10000, 40000],
   'gpt-4.1-mini': [400, 1600],
   'gpt-4.1': [2000, 8000],
