@@ -141,3 +141,91 @@ test('ローカルAPIで確認しても提出経路や自律処理を起動し�
   assert.equal(n.taskList(project).length, 0);
   assert.equal(n.row('SELECT count(*) c FROM dialogueCalls').c, 0);
 });
+
+test('only linked drafts lose approval across correction chains, undo and restart', t => {
+  const f = setup(t);
+  const n = f.n;
+  const add = (body: string) => Number(n.run(
+    "INSERT INTO turns(project,user,answer,at,mode) VALUES(?,?,'了解',?,'local')",
+    project, body, n.now(),
+  ).lastInsertRowid);
+  const a = add('歩数で表情を変える'), b = add('訂正、私的な変更'), c = add('再訂正、本人用の情報');
+  const right = n.capture(project, 'Navi', '本人', '歩数で表情を変える', a);
+  n.command(project, {op:'savePlan', left:f.left, right, title:'二案', trial:'試作', ...content});
+  const plan = n.board(project, '').plans.find(p => p.rightId === right)!.id;
+  const draft = (action: string, stamp: string | null = null, extra = {}) =>
+    f.run(action, stamp, {plan, ...extra});
+  const revise = (action: string, prior: number, successor?: number) => n.command(project, {
+    op:'reviseTurn', action, prior, successor, confirm:true, version:n.row('SELECT revision FROM settings').revision,
+  });
+  const unrelated = f.run('review', f.run('save', null, {content}).stamp);
+  const original = draft('review', draft('save', null, {content}).stamp);
+  revise('replace', a, b);
+  const changed = draft('open');
+  assert.equal(changed.checkedAt, null);
+  assert.equal(changed.sourceChanged, true);
+  assert.notEqual(changed.stamp, original.stamp);
+  assert.deepEqual(changed.content, content);
+  assert.ok(!JSON.stringify(changed).includes('私的な変更'));
+  assert.deepEqual(f.run('open'), unrelated);
+  assert.throws(() => draft('review', changed.stamp), /再確認/);
+  revise('replace', b, c);
+  assert.throws(() => draft('review', changed.stamp, {sourceConfirmed:true}));
+  const rechecked = draft('review', draft('open').stamp, {sourceConfirmed:true});
+  assert.ok(rechecked.checkedAt);
+  revise('unlink', b, c);
+  assert.equal(draft('open').checkedAt, null);
+  const edited = draft('save', draft('open').stamp, {content:{...content,goal:'架空のデータで試す'}});
+  assert.equal(edited.revision, 2);
+  assert.equal(edited.sourceChanged, true);
+  const valid = draft('review', edited.stamp, {sourceConfirmed:true});
+  f.restart();
+  assert.deepEqual(draft('open'), valid);
+  assert.deepEqual(f.run('open'), unrelated);
+});
+
+test('existing withdrawal flags a new draft; recheck preserves private reflection and allows forgetting', t => {
+  const {n, left, run} = setup(t);
+  const source = Number(n.run(
+    "INSERT INTO turns(project,user,answer,at,mode) VALUES(?,?,'了解',?,'local')",
+    project, '散歩', n.now(),
+  ).lastInsertRowid);
+  n.run('UPDATE ideas SET turn=? WHERE id=?', source, left);
+  const draft = run('save', null, {content:{...content,kind:'request'}});
+  const approved = run('review', draft.stamp);
+  run('rememberOutcome', approved.stamp, {personalOnly:true, decision:'change', result:'遅い', reason:'朝は忙しい'});
+  n.command(project,{op:'reviseTurn',action:'withdraw',prior:source,confirm:true,version:n.view(project).turnVersion});
+  const changed = run('open');
+  assert.equal(changed.own.result, '遅い');
+  assert.equal(changed.checkedAt, null);
+  assert.equal(run('list')[0].sourceChanged, true);
+  assert.throws(() => run('compare', changed.stamp));
+  const forgotten = run('forgetOutcome', changed.stamp);
+  assert.equal(forgotten.own, null);
+  run('delete', forgotten.stamp);
+  const fresh = run('save', null, {content});
+  assert.equal(fresh.sourceChanged, true);
+  assert.throws(() => run('review', fresh.stamp), /再確認/);
+});
+
+test('upgrade blocks an old confirmation linked to a corrected source without copying the turn', t => {
+  const f = setup(t);
+  const { n, left, run } = f;
+  const original = run('review', run('save', null, {content}).stamp);
+  n.db.exec('DROP TRIGGER check_draft_origin; DROP VIEW shareReady; DROP VIEW revisedPlans; DROP TABLE shareRechecks;');
+  const turn = Number(n.run(
+    "INSERT INTO turns(project,user,answer,at,mode) VALUES(?,?,'了解',?,'local')",
+    project, '個人の事情', n.now(),
+  ).lastInsertRowid);
+  n.run('UPDATE ideas SET turn=? WHERE id=?', turn, left);
+  n.run('INSERT INTO turnRevisions(prior) VALUES(?)', turn);
+  f.restart();
+  const current = run('open');
+  assert.equal(current.checkedAt, null);
+  assert.equal(current.sourceChanged, true);
+  assert.deepEqual(current.content, original.content);
+  assert.throws(() => run('review', original.stamp), /再確認/);
+  const approved = run('review', current.stamp, {sourceConfirmed:true});
+  f.restart();
+  assert.deepEqual(run('open'), approved);
+});

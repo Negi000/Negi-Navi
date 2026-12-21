@@ -168,6 +168,26 @@ export class Store {
       }
     }
     this.tx(() => {
+      // Keep the original review and personal reflection intact until the owner
+      // edits the draft. Only shareReady exposes an effective approval.
+      const firstSourceCheck = !this.row("SELECT 1 FROM sqlite_master WHERE name='shareRechecks'");
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS shareRechecks(
+          draft INTEGER PRIMARY KEY REFERENCES shareDrafts(id) ON DELETE CASCADE);
+        CREATE VIEW IF NOT EXISTS shareReady AS
+          SELECT d.id,d.project,d.plan,d.revision,d.content,d.stamp,
+            r.draft IS NOT NULL AS sourceChanged,
+            CASE WHEN r.draft IS NULL THEN d.checkedAt END AS checkedAt
+          FROM shareDrafts d LEFT JOIN shareRechecks r ON r.draft=d.id;
+        CREATE VIEW IF NOT EXISTS revisedPlans AS
+          SELECT p.id FROM plans p JOIN ideas i ON i.id IN (p.leftId,p.rightId)
+          JOIN revisionTurns t ON t.id=i.turn WHERE t.revised OR t.predecessor IS NOT NULL;
+        CREATE TRIGGER IF NOT EXISTS check_draft_origin AFTER INSERT ON shareDrafts
+          WHEN EXISTS(SELECT 1 FROM revisedPlans WHERE id=NEW.plan)
+          BEGIN INSERT OR IGNORE INTO shareRechecks VALUES(NEW.id); END;
+      `);
+      if (firstSourceCheck)
+        this.run('INSERT INTO shareRechecks SELECT id FROM shareDrafts WHERE plan IN (SELECT id FROM revisedPlans)');
       const migrate = !this.row("SELECT 1 FROM sqlite_master WHERE type='table' AND name='interests'");
       const oldQuestions =
         !migrate && !this.row("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mutedQuestions'");

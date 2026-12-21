@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Navi } from './core.ts';
 import { check, number, rank, str } from './domain.ts';
 
@@ -45,9 +46,25 @@ export function reviseTurn(n: Navi, project: string, a: any) {
     } else check(a.action === 'withdraw' && a.successor == null);
     n.run('INSERT INTO turnRevisions(prior,successor) VALUES(?,?)', prior.id, successor);
   }
+  // Both ends can be sources. Follow earlier links even after an unlink.
+  // Rotate stamps for unchecked drafts too, so an open review cannot race an edit.
+  const affected = n.rows(`WITH RECURSIVE affected(id) AS (
+      SELECT ? UNION SELECT ? UNION SELECT r.prior FROM turnRevisions r JOIN affected a ON r.successor=a.id
+    )
+    SELECT DISTINCT d.id FROM shareDrafts d JOIN plans p ON p.id=d.plan
+    JOIN ideas i ON i.id IN (p.leftId,p.rightId)
+    WHERE d.project=? AND i.turn IN (SELECT id FROM affected)`,
+    prior.id, a.successor ?? null, project);
+  for (const draft of affected) {
+    n.run('INSERT OR IGNORE INTO shareRechecks VALUES(?)', draft.id);
+    n.run('UPDATE shareDrafts SET stamp=? WHERE id=?', randomUUID(), draft.id);
+  }
   n.run('UPDATE settings SET revision=revision+1');
-  return a.action === 'unlink' ? '訂正の関連付けを解除しました。'
+  const message = a.action === 'unlink' ? '訂正の関連付けを解除しました。'
     : a.action === 'withdraw' ? '会話検索から撤回しました。' : '訂正を会話検索に反映しました。';
+  return affected.length
+    ? message + ' 関連する共有の下書き' + affected.length + '件は再確認が必要です。提出済みの議題は変わりません。'
+    : message;
 }
 
 function matchingTurns(n: Navi, project: string, query: string, phone: boolean) {

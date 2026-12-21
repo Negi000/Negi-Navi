@@ -45,6 +45,7 @@ function preview(row: any) {
     revision: row.revision,
     stamp: row.stamp,
     checkedAt: row.checkedAt,
+    sourceChanged: !!row.sourceChanged,
     content: selection(JSON.parse(row.content)),
   };
 }
@@ -57,7 +58,7 @@ function personalView(n: Navi, row: any) {
   if (!remote || own) return { ...d, own, recall: null };
   const candidates = n.rows(
     `SELECT p.decision,p.result,p.reason,p.at,s.plan,s.revision,s.content
-    FROM personalOutcomes p JOIN shareDrafts s ON s.id=p.draft
+    FROM personalOutcomes p JOIN shareReady s ON s.id=p.draft
     WHERE p.project=? AND p.remote=? AND s.checkedAt IS NOT NULL
     ORDER BY p.at DESC,p.draft DESC LIMIT 40`,
     row.project,
@@ -89,7 +90,7 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
   if (action === 'list') {
     const before = a.before === undefined ? Number.MAX_SAFE_INTEGER : number(a.before);
     return n
-      .rows('SELECT * FROM shareDrafts WHERE project=? AND id<? ORDER BY id DESC LIMIT 20', project, before)
+      .rows('SELECT * FROM shareReady WHERE project=? AND id<? ORDER BY id DESC LIMIT 20', project, before)
       .map(preview);
   }
   const plan = number(a.plan);
@@ -102,7 +103,7 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
       ),
       stale,
     );
-    const read = () => n.row('SELECT * FROM shareDrafts WHERE project=? AND plan=?', project, plan);
+    const read = () => n.row('SELECT * FROM shareReady WHERE project=? AND plan=?', project, plan);
     const row = read();
     if (action === 'open') return row ? personalView(n, row) : null;
     check(a.stamp === (row?.stamp ?? null), stale);
@@ -115,7 +116,7 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
     // Every transition rotates the edit token, including undo and re-confirmation.
     const stamp = randomUUID();
     if (action === 'rememberOutcome' || action === 'forgetOutcome') {
-      check(row && row.checkedAt !== null && a.confirm === true, stale);
+      check(row && (row.checkedAt !== null || action === 'forgetOutcome') && a.confirm === true, stale);
       if (action === 'forgetOutcome') {
         check(n.run('DELETE FROM personalOutcomes WHERE draft=?', row.id).changes, stale);
       } else {
@@ -167,6 +168,10 @@ export function shareCommand(n: Navi, project: string, a: Record<string, unknown
       const review = action === 'review';
       check(a.confirm === true && review === (row.checkedAt === null), stale);
       if (review) {
+        if (row.sourceChanged) {
+          check(a.sourceConfirmed === true, '元の会話に変更があります。共有する内容を再確認してください。');
+          n.run('DELETE FROM shareRechecks WHERE draft=?', row.id);
+        }
         const c = preview(row).content;
         check(c.remote && c.goal && c.later && c.success, '案件IDと3項目をすべて入力してください。');
       }

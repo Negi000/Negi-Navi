@@ -491,7 +491,7 @@ function sharing(planId) {
   const kinds = { agenda: '議題 · 相談したい', request: '開発依頼 · 作ってほしい' };
   const button = (action, label, primary = false) =>
     `<button type="button" data-action="${action}" class="${primary ? 'primary' : ''}">${label}</button>`;
-  const heading = (d) => `試作案 #${d.plan} ／ 第${d.revision}版 ／ ${d.checkedAt == null ? '未確認' : '内容確認済み'}`;
+  const heading = (d) => `試作案 #${d.plan} ／ 第${d.revision}版 ／ ${d.sourceChanged ? '元の会話に変更あり・要再確認' : d.checkedAt == null ? '未確認' : '内容確認済み'}`;
   function paint(body) {
     dialog.innerHTML = `<div class="row">${badge('共有の下書き')}${button('close', '閉じる')}</div>
       ${body}<p role="alert"></p>`;
@@ -527,7 +527,7 @@ function sharing(planId) {
       ${recall ? '<p>「'+esc(recall.topic)+'」で思い出したことがあります。試作案 #'+recall.plan+' 第'+recall.revision+'版</p>' : ''}
       ${badge(decisions[note.decision])} <small>${date(note.at)}</small>
       <p>${esc(note.result)}</p><p>理由　${esc(note.reason)}</p>
-      ${own ? button('note','訂正する')+button('forgetOutcome','忘れる') :
+      ${own ? (current.sourceChanged ? '' : button('note','訂正する'))+button('forgetOutcome','忘れる') :
         '<p>'+esc(prompt)+'</p>'+button('open-'+recall.plan,'元の振り返りを開く')}`);
   }
   function noteForm() {
@@ -553,6 +553,7 @@ function sharing(planId) {
       !destination.offline && destination.access === 'speak' && (!receipt || receipt.state === 'unknown');
     const complete = c.remote && c.goal && c.later && c.success;
     paint(`<h2>${kinds[c.kind]}</h2><small>${heading(current)}</small>
+      ${current.sourceChanged ? '<p><strong>元の会話に訂正・撤回などの変更があります。</strong>下書きの本文は変えていません。必要な箇所を編集してから再確認してください。提出済みの議題は「依頼」の提出履歴で確認できます。</p>' : ''}
       <p>提出先　Negi-Teams ／ ${esc(c.remote || '未指定')}</p>
       ${Object.entries(labels).map(([key,label]) => `<strong>${label}</strong><p class="excerpt">${esc(c[key] || '未入力')}</p>`).join('')}
       <p>${c.kind === 'request' ? '正式な依頼はT3の接続待ちです。' :
@@ -562,7 +563,7 @@ function sharing(planId) {
       ${canSubmit ? button('submitAgenda', receipt ? '同じ要求IDで再送' : '議題の提出へ',true) : ''}
       ${receipt ? '<p>下書きの編集・削除や確認の撤回では提出は取り消されません。</p>' : ''}
       ${complete ? '' : empty('案件IDと3項目を入力すると確認できます。')}
-      <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', 'この版の内容を確認した', true) : ''}
+      <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', current.sourceChanged ? '変更を踏まえて再確認する' : 'この版の内容を確認した', true) : ''}
       ${done && c.kind === 'request' ? button('compareForm','成果と照合',true) : ''}
       ${button('edit','編集')}${button('delete','下書きを削除')}${button('list','下書き一覧')}</div>
       ${reflection()}
@@ -648,6 +649,11 @@ function sharing(planId) {
     e.stopPropagation();
     const a = e.target.dataset.action;
     if (!a || busy) return;
+    if (a === 'review' && current?.sourceChanged) {
+      if (confirm('元の会話の変更を踏まえ、表示された提出先と3項目を確認しましたか？ この操作では送信しません。'))
+        return run(a, { confirm: true, sourceConfirmed: true });
+      return;
+    }
     if (a === 'submitAgenda') return run(a);
     if (a === 'close') return dialog.close();
     if (a === 'compareForm') return compareForm();

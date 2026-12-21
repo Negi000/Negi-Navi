@@ -246,7 +246,15 @@ try {
     await api('t1Activity', { epoch, enabled: false });
     console.log('Navi scoped reply, lost result, restart and project stop passed.');
     console.log('Navi manual space, reactions, consent, restart and lost receipt passed.');
-    const left = n!.capture(project,'Gemini','本人','自分だけの散歩アプリを作りたい');
+    const source = (text: string) => Number(n!.run(
+      "INSERT INTO turns(project,user,answer,at,mode) VALUES(?,?,?,?,'local')",
+      project, text, 'うん', now - 86400000,
+    ).lastInsertRowid);
+    const first = source('自分だけの散歩アプリを作りたい');
+    const second = source('訂正、通勤中の記録は見せない');
+    const left = n!.capture(project,'Navi','本人','自分だけの散歩アプリを作りたい',first);
+    const revise = async (action: string, prior: number, successor?: number) =>
+      api('reviseTurn', { action, prior, successor, confirm: true, version: (await api('view')).turnVersion });
     n!.command(project,{op:'savePlan',left,title:'個人用タイトル',trial:'私的なメモ',goal:'私的な目的',later:'未定',success:'楽しむ'});
     const plan=n!.board(project,'').plans[0].id;
     const content={kind:'agenda',remote:'walk',goal:'歩数で表情を変える',later:'位置情報',success:'架空の歩数で動く'};
@@ -255,17 +263,30 @@ try {
     await api('t2Agenda',submit,400);
     submit.stamp=(await api('sharing',{action:'review',plan,stamp:draft.stamp,confirm:true})).value.stamp;
     await api('t2Agenda',{...submit,confirm:false},400);
+    await revise('replace', first, second);
+    await api('t2Agenda', submit, 400);
+    assert.equal((await view()).agendas.length, 0);
+    const changed = (await api('sharing', {action:'open', plan})).value;
+    assert.equal(changed.checkedAt, null);
+    assert.deepEqual(changed.content, content);
+    submit.stamp = (await api('sharing', {action:'review', plan, stamp:changed.stamp,
+      confirm:true, sourceConfirmed:true})).value.stamp;
     drop='submitAgenda';
     await api('t2Agenda',submit,400);
     await shutdown();
     await boot();
     const receipt=(await view()).agendas[0];
     assert.equal(receipt.state,'unknown');
+    await revise('withdraw', second);
+    await api('t2Agenda', submit, 400);
+    const withdrawn = (await api('sharing', {action:'open', plan})).value;
+    assert.equal(withdrawn.sourceChanged, true);
+    assert.equal(withdrawn.checkedAt, null);
     const status={epoch,action:'status',submissionId:receipt.submissionId};
     await api('t2Agenda',status);
     assert.equal((await view()).agendas[0].state,'pending');
     await api('t2Agenda',submit,400);
-    await api('sharing',{action:'delete',plan,stamp:submit.stamp});
+    await api('sharing',{action:'delete',plan,stamp:withdrawn.stamp});
     drop='cancelAgenda';
     await api('t2Agenda',{...status,action:'cancel',confirm:true},400);
     assert.equal((await view()).agendas[0].state,'cancelling');
