@@ -6,7 +6,7 @@
 
 [Teamsの作業指針](TEAMS-GUIDE.md) ／ [全体設計](../../ARCHITECTURE.md)
 
-[Teams側の進捗と接続試験](https://github.com/Negi000/Negi-Teams/blob/d5140247126ba73a64b8f20b4e0d97af5854c7b0/docs/negi/ROADMAP.md) を優先する。T1はNavi v0.29と接続済み。設計決定 02 で T2 の前に T1.5 を追加。下記は初期計画の記録。
+[Teams側の進捗と接続試験](https://github.com/Negi000/Negi-Teams/blob/8c762e5054870d7ca6d3f108871969f0291af834/docs/negi/ROADMAP.md) を優先する。T1はNavi v0.29と接続済み。設計決定 02 で T2 の前に T1.5 を追加。下記は初期計画の記録。
 
 ## T1　独立した参加者の接続
 
