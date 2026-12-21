@@ -170,6 +170,8 @@ test('manual space is opt-in, read-only grants cannot post and older servers lea
     await assert.rejects(p.command({ ...input, action, confirm: true }), /閲覧専用/);
     assert(!calls.includes(action));
   }
+  await assert.rejects(p.command({ op: 't2Agenda', epoch: 'one', action: 'submit', confirm: true }), /未対応/);
+  assert.equal(calls.at(-1), 'status');
   await assert.rejects(p.command({ ...input, action: 'history' }), /チャットに対応/);
   advance(1);
   await p.tick();

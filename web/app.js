@@ -367,7 +367,7 @@ function sharing(planId) {
     `<button type="button" data-action="${action}" class="${primary ? 'primary' : ''}">${label}</button>`;
   const heading = (d) => `試作案 #${d.plan} ／ 第${d.revision}版 ／ ${d.checkedAt == null ? '未確認' : '内容確認済み'}`;
   function paint(body) {
-    dialog.innerHTML = `<div class="row">${badge('Navi内のみ · 未提出')}${button('close', '閉じる')}</div>
+    dialog.innerHTML = `<div class="row">${badge('共有の下書き')}${button('close', '閉じる')}</div>
       ${body}<p role="alert"></p>`;
     dialog.scrollTop = 0;
   }
@@ -417,13 +417,24 @@ function sharing(planId) {
       <p>保存はこの版だけです。下書きの変更・確認の取り消し・削除で振り返りも消えます。</p>
       <div class="row">${send(note?'訂正して保存':'本人用に保存')}${button('back','戻る')}</div></form>`);
   }
+  let destination;
   function review() {
+    destination = v.participant;
     const c = current.content, done = current.checkedAt != null;
+    const receipt = destination?.agendas?.find(r => r.draft === current.id && r.revision === current.revision);
+    const canSubmit = done && c.kind === 'agenda' && destination?.agendaVersion === 1 &&
+      destination.remote === c.remote && destination.state === 'active' && destination.mode === 'auto' &&
+      !destination.offline && destination.access === 'speak' && (!receipt || receipt.state === 'unknown');
     const complete = c.remote && c.goal && c.later && c.success;
     paint(`<h2>${kinds[c.kind]}</h2><small>${heading(current)}</small>
       <p>提出先　Negi-Teams ／ ${esc(c.remote || '未指定')}</p>
       ${Object.entries(labels).map(([key,label]) => `<strong>${label}</strong><p class="excerpt">${esc(c[key] || '未入力')}</p>`).join('')}
-      <p>${c.kind === 'agenda' ? '議題の提出はT2' : '正式な依頼はT3'}の接続待ちです。内容を確認しても送信・実行されません。接続後も提出には改めて操作が必要です。</p>
+      <p>${c.kind === 'request' ? '正式な依頼はT3の接続待ちです。' :
+        receipt ? '提出履歴　' + agendaLabels[receipt.state] + '。Teams 欄で照会・取消できます。' :
+        destination?.epoch && destination.agendaVersion !== 1 ? '接続先は議題受付に未対応です。' :
+        '内容確認だけでは送信されません。提出には同じ案件への参加と発言権限が必要です。'}</p>
+      ${canSubmit ? button('submitAgenda', receipt ? '同じ要求IDで再送' : '議題の提出へ',true) : ''}
+      ${receipt ? '<p>下書きの編集・削除や確認の撤回では提出は取り消されません。</p>' : ''}
       ${complete ? '' : empty('案件IDと3項目を入力すると確認できます。')}
       <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', 'この版の内容を確認した', true) : ''}
       ${done && c.kind === 'request' ? button('compareForm','成果と照合',true) : ''}
@@ -469,6 +480,20 @@ function sharing(planId) {
     if (busy) return;
     busy = true;
     try {
+      if (action === 'submitAgenda') {
+        const {remote,epoch,agent} = destination;
+        const {goal,later,success} = current.content;
+        if (!confirm(`Teams の ${remote} に ${agent} の発言権限で第${current.revision}版を提出しますか？
+目的　${goal}
+対象外　${later}
+受入条件　${success}
+受付は無料です。会議開始前まで取消できます。提出だけで会議や開発は始まりません。`)) return;
+        try {
+          await act('t2Agenda',{action:'submit',plan,remote,epoch,stamp:current.stamp,revision:current.revision,confirm:true});
+          dialog.close();
+        } finally { await show(); }
+        return;
+      }
       const { value } = await call('sharing', { action, plan, stamp: current?.stamp ?? null, ...extra });
       if (action === 'compare') return result(value);
       if (action === 'list') {
@@ -497,6 +522,7 @@ function sharing(planId) {
     e.stopPropagation();
     const a = e.target.dataset.action;
     if (!a || busy) return;
+    if (a === 'submitAgenda') return run(a);
     if (a === 'close') return dialog.close();
     if (a === 'compareForm') return compareForm();
     if (a.startsWith('report-')) {
@@ -867,6 +893,7 @@ function growth() {
  ${v.practices.map((r) => card(`${badge(status[r.status])} <small>${r.n}件の依頼</small><h3>${esc(r.label)}</h3><p>${esc(r.body)}</p>${r.status === 'pending' ? btn('承認', 'acceptRule', r.id, 'primary') + ' ' + btn('見送り', 'rejectRule', r.id) : r.status === 'active' ? btn('取り消す', 'revertRule', r.id) : ''}`)).join('')}`;
 }
 const teamProvider = {openai:'OpenAI',gemini:'Google Gemini',anthropic:'Anthropic Claude'};
+const agendaLabels = {unknown:'受付未確認',pending:'受付済み',cancelling:'取消未確認',cancelled:'取消済み',started:'会議開始済み・取消不可'};
 function participantPanel() {
   const x = v.participant;
   if (!x) return '';
@@ -882,6 +909,12 @@ function participantPanel() {
   }
   if (!x.offline && x.state === 'active' && x.mode === 'auto')
     controls += btn('チャットスペースを開く', 't1Space');
+  if (x.agendas?.length) controls += `<details><summary>議題の提出履歴（${x.agendas.length}）</summary>
+    ${x.agendas.map(r => card(`試作案 #${r.plan} ／ 第${r.revision}版　${agendaLabels[r.state]}
+    <p>要求ID　${esc(r.submissionId)}</p>
+    ${r.agendaId ? '<p>議題ID　' + esc(r.agendaId) + '</p>' : ''}
+    ${writable && x.agendaVersion === 1 ? btn('状態を照会','agendaStatus',r.submissionId) +
+      (['pending','cancelling'].includes(r.state) ? btn('提出を取り消す','agendaCancel',r.submissionId) : '') : ''}`)).join('')}</details>`;
   const a = x.activity;
   if (a && x.epoch && x.access === 'speak') {
     controls += `<p>自律返信　${a.enabled ? '許可中' : '停止中'} ／ ${esc(a.channel)} ／ 直近24時間で ${a.used} / ${a.limit} 枠</p>`;
@@ -1181,6 +1214,14 @@ document.addEventListener('click', async (e) => {
   const { tab: i, op, id } = b.dataset;
   try {
     if (op === 'sharing') return sharing(+id);
+    if (op === 'agendaCancel' || op === 'agendaStatus') {
+      const cancel = op === 'agendaCancel';
+      if (cancel && !confirm('この議題の提出を取り消しますか？ 会議開始後は取り消せません。')) return;
+      try {
+        await act('t2Agenda',{action:cancel?'cancel':'status',epoch:v.participant.epoch,submissionId:id,confirm:cancel});
+      } finally { await show(); }
+      return;
+    }
     if (op === 't1Space') return openSpace(v.participant, call);
     if (op === 't1Activity') {
       const { epoch, remote, agent, activity: { channel, limit, pricing } } = v.participant;

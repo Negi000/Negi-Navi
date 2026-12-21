@@ -1,3 +1,4 @@
+import {agenda,agendaSchema} from './team-agenda.ts';
 import { teamModel } from './team-model.ts';
 import { TeamActivity, ActivityRejected, type ActivityConfig } from './team-activity.ts';
 import { teamSpace } from './team-space.ts';
@@ -19,7 +20,7 @@ type Config = {
   activity?: ActivityConfig;
 };
 type State = 'invited' | 'active' | 'away' | 'declined';
-type Status = { state: State; epoch: string; access: 'read' | 'speak'; cursor: number; expiresAt: number };
+type Status = { agendaVersion?: number; state: State; epoch: string; access: 'read' | 'speak'; cursor: number; expiresAt: number };
 class Denied extends Error {}
 class Incompatible extends Error {}
 function valid(test: unknown): asserts test {
@@ -88,6 +89,7 @@ export class Participant {
       }
     }
     n.db.exec(`
+  ${agendaSchema}
   CREATE TABLE IF NOT EXISTS t1Settings(binding TEXT PRIMARY KEY,mode TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS t1Inbox(binding TEXT, event TEXT, seq INTEGER, topic TEXT, actor TEXT, body TEXT, at INTEGER, PRIMARY KEY(binding,event), UNIQUE(binding,seq));
   CREATE TABLE IF NOT EXISTS t1Out(binding TEXT,event TEXT,kind TEXT,digest TEXT,request TEXT,sent INTEGER DEFAULT 0,PRIMARY KEY(binding,event,kind));
@@ -264,6 +266,8 @@ export class Participant {
       epoch: s?.epoch,
       access: s?.access,
       mode: this.mode,
+      agendaVersion: s?.agendaVersion,
+      agendas: s ? this.n.rows('SELECT draft,plan,revision,submissionId,agendaId,state,reason FROM t2Submissions WHERE binding=? ORDER BY rowid DESC',this.binding) : [],
       activity: this.activity?.view(),
       reason: this.error || this.reason,
       offline: !!this.error,
@@ -322,6 +326,16 @@ export class Participant {
     const s = await this.identify();
     if (a) {
       check(a.epoch === s.epoch, '参加情報が変わりました。再確認してください。');
+      if (a.op === 't2Agenda') {
+        check(s.agendaVersion===1,'この Teams は議題受付に未対応です。');
+        check(s.access==='speak' && s.state==='active' && this.mode==='auto' && this.decide().join,'発言権限と参加状態を確認してください。');
+        try {
+          return await agenda(this.n,this.project,this.c.remote,this.binding,a,(op,fields)=>this.call(op,fields));
+        } catch(e) {
+          if(e instanceof Incompatible) throw new InputError('Teams の対応版と議題の受付を確認できません。');
+          throw e;
+        }
+      }
       if (a.op === 't1Space') {
         const available = () => this.mode === 'auto' && s.state === 'active' && this.decide().join;
         check(available(), '離席中はチャットを利用できません。');
@@ -386,7 +400,7 @@ export class Participant {
         this.error = 'Teamsとの通信を確認できません。個人の会話は続けられます。';
         this.due = this.n.now() + Math.min(300000, 5000 * 2 ** this.failures++);
       }
-      if (a?.op === 't1Space') throw new InputError(this.error + ' 操作結果は未確認です。');
+      if (a?.op === 't1Space' || a?.op === 't2Agenda') throw new InputError(this.error + ' 操作結果は未確認です。');
       return this.error + (a?.op === 't1Opinion' ? ' 送信は未確認です。' : '');
     }
   }
