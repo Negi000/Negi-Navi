@@ -1,0 +1,140 @@
+{
+  "original": {
+    "requests": 22,
+    "micros": 47153,
+    "noAcceptedText": 2,
+    "turns": [
+      {
+        "turn": 1,
+        "attempts": 6,
+        "matched": 2
+      },
+      {
+        "turn": 2,
+        "attempts": 4,
+        "matched": 4
+      },
+      {
+        "turn": 3,
+        "attempts": 4,
+        "matched": 4
+      },
+      {
+        "turn": 4,
+        "attempts": 4,
+        "matched": 4
+      },
+      {
+        "turn": 5,
+        "attempts": 4,
+        "matched": 4
+      }
+    ]
+  },
+  "single": {
+    "requests": 18,
+    "micros": 42287,
+    "noAcceptedText": 3,
+    "turns": [
+      {
+        "turn": 1,
+        "attempts": 6,
+        "matched": 3
+      },
+      {
+        "turn": 2,
+        "attempts": 3,
+        "matched": 3
+      },
+      {
+        "turn": 3,
+        "attempts": 3,
+        "matched": 3
+      },
+      {
+        "turn": 4,
+        "attempts": 3,
+        "matched": 3
+      },
+      {
+        "turn": 5,
+        "attempts": 3,
+        "matched": 3
+      }
+    ]
+  },
+  "final-single": {
+    "requests": 30,
+    "micros": 78750,
+    "noAcceptedText": 0,
+    "turns": [
+      {
+        "turn": 1,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 2,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 3,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 4,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 5,
+        "attempts": 6,
+        "matched": 6
+      }
+    ],
+    "modelMicros": {
+      "gpt-6-luna": 995,
+      "gpt-6.2-sol": 15745,
+      "gpt-6.3-astra": 62010
+    }
+  },
+  "final-context": {
+    "requests": 30,
+    "micros": 87478,
+    "noAcceptedText": 0,
+    "turns": [
+      {
+        "turn": 1,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 2,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 3,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 4,
+        "attempts": 6,
+        "matched": 6
+      },
+      {
+        "turn": 5,
+        "attempts": 6,
+        "matched": 6
+      }
+    ],
+    "modelMicros": {
+      "gpt-6-luna": 1125,
+      "gpt-6.2-sol": 17353,
+      "gpt-6.3-astra": 69000
+    }
+  }
+}

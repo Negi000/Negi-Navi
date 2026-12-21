@@ -257,7 +257,15 @@ test('interest selects a public suggestion, never exports private text or reacts
   await n.chat(project, '私専用の歩数表示が動かない');
   advance(62);
   await start();
-  for (const s of ['画面の色をどうしよう', '@navi 作業を始めて', '@navi 歩数のオフレコ']) {
+  for (const s of [
+    '画面の色をどうしよう',
+    '@navi 作業を始めて',
+    '@navi 歩数のオフレコ',
+    '歩数の記録を更新しました',
+    '@muse 歩数表示はどう思う？',
+    '＠dots、歩数の案を募集',
+    '歩数の案を募集。返信不要',
+  ]) {
     post(s);
     await tick();
   }
@@ -362,4 +370,17 @@ test('repeated wording across roots is skipped before it spends a second reserva
   post('@navi 通知について一言');
   await tick();
   assert.equal(finishes().length, 2);
+});
+
+test('an old interest no longer invites spontaneous replies, but a direct question still can', async (t) => {
+  const { n, start, tick, post, finishes, advance } = autonomous(t);
+  await n.chat(project, '歩数の表示が動かない');
+  advance(8 * 1440 + 62);
+  await start();
+  post('歩数の表示をどうしよう？');
+  await tick();
+  assert.equal(finishes().length, 0);
+  post('@navi 歩数の表示をどうしよう？');
+  await tick();
+  assert.equal(finishes().length, 1);
 });

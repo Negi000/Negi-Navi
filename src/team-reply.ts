@@ -88,7 +88,12 @@ export function priority(character: string): Priority | 'experiment' {
 }
 
 export function avoidReply(text: string) {
-  const compact = text.normalize('NFKC').replace(/[\s、,]+/gu, '');
+  // Only an explicitly discussed UI label is exempt. Other opt-outs and privacy
+  // checks still apply to the whole message, including quoted material.
+  const compact = text
+    .normalize('NFKC')
+    .replace(/[\s、,]+/gu, '')
+    .replace(/「(?:返信|返事|返答)(?:は)?不要」(?=(?:という|の)?(?:表示|文言|ラベル|ボタン|表記))/gu, '');
   return (
     privateTurn(text) ||
     /(?:読むだけ|既読だけ)で(?:いい|大丈夫)(?:です)?(?:よ|ね)?[。.!！]*$|そっとしておいて(?:ください|ね)?[。.!！]*$/.test(

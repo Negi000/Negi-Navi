@@ -368,3 +368,18 @@ test('respect conversational opt-outs before sending to a model, but keep invita
   }
   assert.match(request('お祝いして')!.instructions, /聞いてほしい/);
 });
+
+test('a quoted label does not cancel a question or override a real opt-out', (t) => {
+  const { n } = fixture(t, async () => answer);
+  const prompt = (s: string) => teamPrompt(n, project, agent, '@navi #AI ' + s);
+  const label = '通知の「返信不要」という表示は分かりやすい？';
+  assert.equal(prompt(label)?.input, label);
+  for (const s of [
+    label + ' 返信不要',
+    label + ' オフレコ',
+    '「返信不要」だって',
+    '「秘密鍵」の表記について',
+    '「返信不要」のボタン。今はそっとしておいて',
+  ])
+    assert.equal(prompt(s), undefined);
+});

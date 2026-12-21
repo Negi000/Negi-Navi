@@ -67,7 +67,17 @@ function candidate(
     }
     const topic = teamTopic(m.text);
     const addressed = [...m.text.matchAll(/(?:^|[\s、。！？（(])@([\w.-]+)/gu)].some((x) => x[1] === agent);
-    if (!topic || !(interests.has(topic) || addressed)) continue;
+    // Interest alone is not an invitation to interrupt a status update or another pair.
+    if (!topic) continue;
+    if (
+      !addressed &&
+      (/[@＠]/u.test(m.text) ||
+        !interests.has(topic) ||
+        !/[?？]|どう思|どうしよう|教えて|(?:案|意見|感想|アイデア)(?:を|が)?(?:募集|聞きたい|ほしい|ください)/u.test(
+          m.text,
+        ))
+    )
+      continue;
     if (!loaded) {
       voice = outlook(n, project);
       loaded = true;
