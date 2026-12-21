@@ -529,3 +529,18 @@ details[open] summary {
   overflow-wrap: anywhere;
   user-select: all;
 }
+dialog.sharing {
+  width: min(94vw, 580px);
+  max-height: 90dvh;
+  border: 1px solid #d4e2d9;
+  border-radius: 18px;
+  color: inherit;
+  background: #fbfcfa;
+  padding: clamp(16px, 4vw, 30px);
+  overflow-wrap: anywhere;
+}
+.sharing::backdrop { background: #102c266e; }
+.sharing details { margin: 0 0 18px; }
+.sharing .excerpt { white-space: pre-wrap; background: #edf4ef; padding: 12px; border-radius: 10px; }
+.sharing [role=alert] { color: #a33423; }
+.sharing .row { flex-wrap: wrap; }

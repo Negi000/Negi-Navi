@@ -1,3 +1,4 @@
+import { shareCommand } from './sharing.ts';
 import { fromEnv, type Participant } from './participant.ts';
 import { dialogueLimits } from './dialogue.ts';
 import { readLimits } from './deliberation.ts';
@@ -87,6 +88,7 @@ export function serve(
       const a = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       if (bridge) return json(receiveActivity(core, req.headers['x-activity-key'] as string, a));
       const project = str(a.project, 60);
+      if (a.op === 'sharing') return json({ value: shareCommand(core, project, a) });
       if (a.op === 't1Mode' || a.op === 't1Opinion') {
         check(participant?.project === project && participant);
         return json({ value: await participant.command(a) });

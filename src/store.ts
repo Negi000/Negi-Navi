@@ -35,6 +35,12 @@ export class Store {
       CREATE TABLE IF NOT EXISTS inbox(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,source TEXT,speaker TEXT,body TEXT,fingerprint TEXT,at INTEGER,UNIQUE(project,fingerprint));
       CREATE TABLE IF NOT EXISTS ideas(id INTEGER PRIMARY KEY AUTOINCREMENT,project TEXT,source TEXT,speaker TEXT,body TEXT,key TEXT,turn INTEGER REFERENCES turns ON DELETE CASCADE,at INTEGER,origin INTEGER REFERENCES inbox ON DELETE CASCADE,UNIQUE(project,source,speaker,key));
       CREATE TABLE IF NOT EXISTS plans(id INTEGER PRIMARY KEY AUTOINCREMENT,leftId INTEGER REFERENCES ideas ON DELETE CASCADE,rightId INTEGER REFERENCES ideas ON DELETE CASCADE,title TEXT,goal TEXT,trial TEXT,success TEXT,later TEXT,at INTEGER);
+      CREATE TABLE IF NOT EXISTS shareDrafts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL,
+        plan INTEGER NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+        content TEXT NOT NULL, revision INTEGER NOT NULL, stamp TEXT NOT NULL,
+        checkedAt INTEGER, UNIQUE(project,plan));
+      CREATE INDEX IF NOT EXISTS share_recent ON shareDrafts(project,id);
       CREATE TABLE IF NOT EXISTS cycle(id INTEGER PRIMARY KEY CHECK(id=1),token TEXT,expires INTEGER);
       CREATE TABLE IF NOT EXISTS nightUsage(day TEXT PRIMARY KEY, task TEXT NOT NULL, judged INTEGER, generated INTEGER);
       CREATE TABLE IF NOT EXISTS reasoning(project TEXT,day TEXT,judged INTEGER,generated INTEGER,result TEXT,PRIMARY KEY(project,day));

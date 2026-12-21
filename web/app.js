@@ -352,6 +352,108 @@ function dotSummary(d) {
 const by = (i) => esc(i.source) + ' · ' + esc(i.speaker);
 const ideaBody = (i) =>
   badge(by(i)) + ' <small>#' + i.id + '</small><p class="excerpt">' + esc(i.body) + '</p>';
+// Keep the editor outside #content so background refreshes cannot erase unsaved edits.
+function sharing(planId) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'sharing';
+  dialog.setAttribute('aria-label', 'Teamsへの共有準備');
+  document.body.append(dialog);
+  let current, plan = planId, busy = false;
+  const plans = v.workshop.plans;
+  const labels = { goal: '目的', later: '対象外', success: '受入条件' };
+  const kinds = { agenda: '議題 · 相談したい', request: '開発依頼 · 作ってほしい' };
+  const button = (action, label, primary = false) =>
+    `<button type="button" data-action="${action}" class="${primary ? 'primary' : ''}">${label}</button>`;
+  const heading = (d) => `試作案 #${d.plan} ／ 第${d.revision}版 ／ ${d.checkedAt == null ? '未確認' : '内容確認済み'}`;
+  function paint(body) {
+    dialog.innerHTML = `<div class="row">${badge('Navi内のみ · 未提出')}${button('close', '閉じる')}</div>
+      ${body}<p role="alert"></p>`;
+    dialog.scrollTop = 0;
+  }
+  function edit() {
+    const source = plans.find((p) => p.id === plan);
+    const c = current?.content ?? {};
+    paint(`<h2>試作案 #${plan} から共有する内容</h2>
+      <p>元の発言・企画名・日誌は含めません。個人名や秘密は取り除いてください。</p>
+      <form>
+      <label>用途<select name="kind">${options(kinds, c.kind || 'agenda')}</select></label>
+      <label>Teamsの案件ID（後で入力可）<input name="remote" maxlength="64" value="${esc(c.remote)}" placeholder="例 walk-demo"></label>
+      ${Object.entries(labels).map(([key, label]) => `
+        <label>${label}<textarea name="${key}" rows="2" maxlength="600">${esc(c[key])}</textarea></label>
+        ${source ? `<details><summary>試作案の「${fields[key]}」を見る</summary>
+        <p>${esc(source[key])}</p>${button(key, 'この項目にコピー')}</details>` : ''}`).join('')}
+      <p>変更して保存すると新しい版になり、内容の確認が外れます。</p>
+      <div class="row">${send('保存して見直す')}${current ? button('back', '変更を破棄') : ''}</div></form>`);
+  }
+  function review() {
+    const c = current.content, done = current.checkedAt != null;
+    const complete = c.remote && c.goal && c.later && c.success;
+    paint(`<h2>${kinds[c.kind]}</h2><small>${heading(current)}</small>
+      <p>提出先　Negi-Teams ／ ${esc(c.remote || '未指定')}</p>
+      ${Object.entries(labels).map(([key,label]) => `<strong>${label}</strong><p class="excerpt">${esc(c[key] || '未入力')}</p>`).join('')}
+      <p>${c.kind === 'agenda' ? '議題の提出はT2' : '正式な依頼はT3'}の接続待ちです。内容を確認しても送信・実行されません。接続後も提出には改めて操作が必要です。</p>
+      ${complete ? '' : empty('案件IDと3項目を入力すると確認できます。')}
+      <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', 'この版の内容を確認した', true) : ''}
+      ${button('edit','編集')}${button('delete','下書きを削除')}${button('list','下書き一覧')}</div>`);
+  }
+  async function run(action, extra = {}) {
+    if (busy) return;
+    busy = true;
+    try {
+      const { value } = await call('sharing', { action, plan, stamp: current?.stamp ?? null, ...extra });
+      if (action === 'list') {
+        paint('<h2>共有の下書き</h2>' + (value.map((d) => card(
+          '<small>' + heading(d) + '</small><p>' + kinds[d.content.kind] + ' ／ ' + esc(d.content.remote || '未指定') +
+          '</p><p>' + esc(d.content.goal.slice(0, 80)) + '</p>' + button('open-' + d.plan, '内容を見る')
+        )).join('') || empty('保存した試作案から共有の準備を始められます。')) +
+          (value.length === 20 ? button('older-' + value.at(-1).id, '以前の下書き') : '') +
+          (extra.before ? button('list', '最新に戻る') : ''));
+      } else if (action === 'delete') {
+        tip('Navi内の下書きを削除しました。');
+        dialog.close();
+      } else {
+        current = value;
+        if (current) review();
+        else edit();
+      }
+    } catch (err) {
+      dialog.querySelector('[role=alert]').textContent = err.message;
+      dialog.scrollTop = dialog.scrollHeight;
+    } finally {
+      busy = false;
+    }
+  }
+  dialog.onclick = (e) => {
+    e.stopPropagation();
+    const a = e.target.dataset.action;
+    if (!a || busy) return;
+    if (a === 'close') return dialog.close();
+    if (a === 'edit') return edit();
+    if (a === 'back') return review();
+    if (Object.hasOwn(labels, a)) {
+      const field = dialog.querySelector('form').elements[a];
+      if (!field.value || confirm('入力済みの内容を置き換えますか？')) field.value = plans.find((p) => p.id === plan)[a];
+      return;
+    }
+    if (a.startsWith('older-')) return run('list', { before: +a.slice(6) });
+    if (a.startsWith('open-')) {
+      plan = +a.slice(5);
+      return run('open');
+    }
+    if (a === 'delete' && !confirm('この下書きだけを削除しますか？')) return;
+    return run(a, { confirm: true });
+  };
+  dialog.onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    run('save', { content: Object.fromEntries(new FormData(e.target)) });
+  };
+  dialog.onclose = () => dialog.remove();
+  paint('読み込み中…');
+  dialog.showModal();
+  run(plan ? 'open' : 'list');
+}
+
 function workshop() {
   const w = v.workshop,
     latest = w.anchor;
@@ -389,6 +491,7 @@ function workshop() {
  <details><summary>取り込んだ発言を見る（最新20件）</summary>${w.inbox.map((i) => card(ideaBody(i) + btn('抜粋を案にする', 'promote', i.id) + btn('発言を削除', 'removeInbox', i.id, 'danger'))).join('') || empty('該当する発言はありません。')}${w.inbox.length ? btn('この案件の取込履歴を全削除', 'clearInbox', '', 'danger') : ''}</details>
  ${base ? card('<h3>組み合わせる元の案</h3>' + ideaBody(base) + btn('選び直す', 'unpin')) : ''}
  ${!base && latest && w.links.length ? '<h3>「' + esc(latest.body.slice(0, 22)) + '」とつながる案</h3>' + w.links.map((l) => card(ideaBody(l) + empty('共通点・組み合わせ　' + l.why.join(' ／ ')) + btn('この2案を組み合わせる', 'pair', latest.id + ':' + l.id))).join('') : ''}
+ ${btn('Teams共有の下書き一覧', 'sharing')}
  <details ${w.plans.length ? 'open' : ''}><summary>保存した試作案（最新30件）</summary>
  ${
    w.plans
@@ -407,6 +510,7 @@ function workshop() {
              ? ideaBody({ id: p.rightId, body: p.second, speaker: p.authorB, source: p.sourceB })
              : '') +
            '</details>' +
+           btn('Teamsへの共有を準備', 'sharing', p.id) +
            btn('試作案を削除', 'dropPlan', p.id, 'danger'),
        ),
      )
@@ -451,7 +555,7 @@ async function workshopClick(op, id, b) {
   if (['dropIdea', 'removeInbox', 'dropPlan'].includes(op)) {
     if (
       !confirm(
-        'この項目と、これを元に作った案・試作案を削除します。取り込み元のファイルや元の会話には影響しません。',
+        'この項目と、これを元に作った案・試作案・共有の下書きを削除します。取り込み元のファイルや元の会話には影響しません。',
       )
     )
       return;
@@ -974,6 +1078,7 @@ document.addEventListener('click', async (e) => {
   if (!b || !v) return;
   const { tab: i, op, id } = b.dataset;
   try {
+    if (op === 'sharing') return sharing(+id);
     if (op === 't1Mode') {
       if (id === 'decline' && !confirm('辞退後は新しい招待が必要です。辞退しますか？')) return;
       return await act(op, { epoch: v.participant.epoch, mode: id });
@@ -1067,7 +1172,7 @@ document.addEventListener('click', async (e) => {
     if (op === 'clearInbox') {
       if (
         !confirm(
-          '検索条件に関係なくこの案件の全取込履歴と紐づく案・試作案を削除します。元ファイルは残ります。',
+          '検索条件に関係なくこの案件の全取込履歴と紐づく案・試作案・共有の下書きを削除します。元ファイルは残ります。',
         )
       )
         return;
