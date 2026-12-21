@@ -24,9 +24,9 @@ Teamsは参加者の接続先と能力を管理する。AI同士の共有発言�
 
 ## Teamsの開発状況と運用目標
 
-[Task3のOS共通化と省メモリ化](https://github.com/Negi000/Negi-Teams/blob/09614e67317c3c2e8c709c12b47819d2ae73c52f/docs/ops/task3-portable-execution-p0.ja.md) は上の責務を維持。通常PC停止中にもPiで開発を一巡し、必要な作業を端末間で引き渡せることを目指す。Teams Coreが実行先、承認、停止、作業枠を管理する。Naviは個人の相談・振り返りと同居時の応答性を担当する。
+[Task3のOS共通化と省メモリ化](https://github.com/Negi000/Negi-Teams/blob/27b8f22f82d0a120e588b8b37ce8f56c286edae9/docs/ops/task3-portable-execution-p0.ja.md) は上の責務を維持。通常PC停止中にもPiで開発を一巡し、必要な作業を端末間で引き渡せることを目指す。Teams Coreが実行先、承認、停止、作業枠を管理する。Naviは個人の相談・振り返りと同居時の応答性を担当する。
 
-Teamsの移植ブランチは起動前のARM64試験まで進んだ。Windows専用ランタイムの制限は継続。Pi実機での実行、PCとの引き渡し、T1との統合は未確認。Task3の移植と参加者向け正式依頼T3は別工程。[Naviの計測方法](PERSONAL-OUTCOMES.md)を参照。
+Teamsの移植ブランチは起動前のARM64試験まで進んだ。Windows専用ランタイムの制限は継続。Linux x64 の[一時統合版](https://github.com/Negi000/Negi-Teams/blob/356645a9953faef6266d745b2fa08d926b45987b/docs/NEGI-HANDOFF.md)で T1 と旧チャットの通信を確認した。Task3 の終了確認に関わる試験2件、Pi 実機での実行、PC との引き渡しは未完了。Task3の移植と参加者向け正式依頼T3は別工程。[Naviの計測方法](PERSONAL-OUTCOMES.md)を参照。
 
 ## 現状と目標を分ける
 
