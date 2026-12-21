@@ -12,7 +12,8 @@
 - v0.30 進行中。Navi単体の共有準備は完了。試作案からの選択、版ごとの確認・撤回、案件分離と削除、再起動を検証。Navi 887930c で260件成功。Teams add7d8d とのT1・従来の往復も成功。[操作例・検証・接続条件](SHARING.md)。
 - v0.31 進行中。Navi単体の希望と成果報告の照合を実装。Navi b9cdbbd で266件成功。Teams add7d8d との既存の接続試験も成功。[使い方と検証範囲](OUTCOME.md)。
 - v0.32 進行中。本人用の結果・理由の保存、関連企画での想起、訂正・忘却を実装。[操作例・同居試験の準備](PERSONAL-OUTCOMES.md) ／ [テスト](test/personal-outcomes.test.ts)。Navi 00f5df5 で型検査と269件成功。Chromium 390×844で保存・訂正・忘却を確認。Teams feat/negi-pi-t1 add7d8d で npm run test:series -- ../Negi-Navi 成功。
-- Teamsの現状は[Task3移植第4段階](ARCHITECTURE.md)。feat/task3-portable-execution 09614e6 は別ブランチ。Linux ARM64起動前の一部試験まで。NaviのLinux x64単独計測を記録。Pi単独・Teams待機・開発中の比較は未実施。
+- Teamsの現状は[Task3移植第4段階](ARCHITECTURE.md)。feat/task3-portable-execution 27b8f22 は別ブランチ。Linux ARM64起動前の一部試験まで。NaviのLinux x64単独計測を記録。Pi単独・Teams待機・開発中の比較は未実施。
+- Cloud で Navi a816cb5 と Teams の一時統合版（T1 add7d8d と Task3 移植 27b8f22）を Linux x64 で確認。一時統合版で `npm run test:series -- /workspace/Negi-Navi` を実行し、T1 の離席・復帰・失効と旧チャットの通常・応答消失が成功。Task3 関連試験は24件成功、子プロセスの終了確認に必要な /proc/thread-self/children がなく2件失敗。対応する Linux での再試験は Teams 側の課題。
 - 次はTeamsの更新を再確認。T2があれば議題提出・結果照会・取消を優先。正式依頼はT3、独立検証・採否返信・訂正受信はT4待ち。旧チャットで代用しない。待機中は同居試験の実施条件とTeamsの実行環境の統合状況を確認する。Phase 2の通し試験は未完了。
 - 未検証　実モデルが指定形式で回答する割合と実際の開発成果。v0.28の受け手はテスト用。
 - 保留　実アカウント、Androidへの実配信、Pi同居試験は個別に結果を残す。模擬試験と区別する。
