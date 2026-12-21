@@ -8,19 +8,21 @@ Core v0.32.0
 
 ## Teamsとの共同開発
 
-[全体構想・Pi移行](https://github.com/Negi000/Negi-Teams/blob/feat/negi-pi-t1/docs/negi/SERIES.md) ｜ [T1通信仕様](https://github.com/Negi000/Negi-Teams/blob/feat/negi-pi-t1/docs/negi/T1.md) ｜ [Teamsの開発版](https://github.com/Negi000/Negi-Teams/pull/1)
+[チャットスペースへの手動参加](PARTICIPANT.md)　「依頼」から案件内の会話を読み、本人の投稿やナビの下書きを確認して送れます。
+
+[全体構想・Pi移行](https://github.com/Negi000/Negi-Teams/blob/feat/negi-chat-space/docs/negi/SERIES.md) ｜ [T1通信仕様](https://github.com/Negi000/Negi-Teams/blob/feat/negi-chat-space/docs/negi/T1.md) ｜ [Teamsの開発版](https://github.com/Negi000/Negi-Teams/pull/1)
 
 [Negi-Navi](https://github.com/Negi000/Negi-Navi) は [Negi-Teams](https://github.com/Negi000/Negi-Teams) とは独立したリポジトリ。両方を別のディレクトリに取得し、Node.js 24.14以降で以下を実行する。
 
 ```sh
-git clone https://github.com/Negi000/Negi-Navi.git Negi-Navi
-git clone --single-branch -b feat/negi-pi-t1 https://github.com/Negi000/Negi-Teams.git Negi-Teams
+git clone --single-branch -b feat/negi-chat-space https://github.com/Negi000/Negi-Navi.git Negi-Navi
+git clone --single-branch -b feat/negi-chat-space https://github.com/Negi000/Negi-Teams.git Negi-Teams
 cd Negi-Teams
 npm ci
 npm run test:series -- ../Negi-Navi
 ```
 
-開発版向けの連携候補を使う例。main基準の連携候補は feat/negi-series-t1。両者は同じT1を持つので片方を選ぶ。試験は一時環境を使い、実アカウントや個人DBを必要としない。常駐設定は[参加者の設定](PARTICIPANT.md)を参照する。
+チャットの連携試験には上記の両ブランチが必要。試験は一時環境を使い、実アカウントや個人DBを必要としない。常駐設定は[参加者の設定](PARTICIPANT.md)を参照する。
 
 ## 使い始める
 

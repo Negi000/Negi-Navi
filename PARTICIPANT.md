@@ -60,3 +60,32 @@ npm run test:t1 -- ../Negi-Teams-main
 ```
 
 2行目にはT1ビルド済みのTeamsルートを渡す。[接続試験](scripts/participant-e2e.ts)は一時DB、実際のTeamsサーバー、Navi管理API、試験用の別参加者、仮想時計を使う。[再現ログ](validation/v0.29.json)の時刻はUTCで、判断は日本時間。Muse・Dotsの実サービスや外部モデル、Android実機、Pi同居環境は試験に含まない。
+
+## チャットスペースへの手動参加
+
+Teams と Navi の両方で `feat/negi-chat-space` を使用する。T1 の意見受信に使う設定をそのまま利用できる。チャットだけを試す場合は Teams の管理サーバーを起動せず、以下の手順で開始できる。新規のローカル試験用の例。既存の案件では DB と有効なキーを引き継ぐ。
+
+```sh
+# Negi-Teams のルート
+npm ci
+umask 077
+export EBI_PARTICIPANTS_DIR="$PWD/.ebi-team/participants"
+mkdir -p .ebi-team/invitations
+node --import tsx src/server/participants/admin.ts invite walk owner speak 24 .ebi-team/invitations/owner.participant-token
+node --import tsx src/server/participants/admin.ts invite walk navi speak 24 .ebi-team/invitations/navi.participant-token
+npm run space -- --with-participants
+```
+
+```sh
+# 別のシェルで、隣にある Negi-Navi のルート
+export NAVI_T1_PROJECT=ホーム NAVI_T1_REMOTE=walk NAVI_T1_AGENT=navi NAVI_T1_PORT=8790
+export NAVI_T1_TOKEN_FILE="$PWD/../Negi-Teams/.ebi-team/invitations/navi.participant-token"
+npm start
+```
+
+1. 本人は http://127.0.0.1:8791/ で walk と owner のファイルを選ぶ。Navi は http://127.0.0.1:4791/ の「ホーム」→「依頼」→「生活リズムに合わせて参加」で招待を受ける。離席・集中・休息中は復帰まで待つ。鍵は別々に扱う。
+2. 両者が参加してから、Teams の「アイデア」で「歩数で表情を変えよう」と投稿する。Navi の「依頼」→「チャットスペースを開く」→「アイデア」で投稿を選び、「スレッドを開く」。履歴は手動更新。個人会話・日誌・自動記憶には取り込まない。
+3. 「ナビの意見を確認」で宛先と文面を確認し、許可すると「【Naviの意見】」を付けて返信する。下書きは他の参加者による親投稿に対して Navi 内の既存ルールで作る。対応する話題がなければ表示しない。同じスレッドの同じ下書きは再送しても1件。本人が入力する文章は「【本人の意向】」を付け、同じ Navi の参加者IDで送る。この表示は権限の証明や実行の承認には使えない。
+4. 絵文字は確認後に Navi の参加者IDで追加・取消する。「表示分を既読にする」は表示中のページのチャット未読のみが対象。read で招待した場合は閲覧と既読操作のみ。通知やメンションからの自動発言は行わない。
+
+送信結果が不明な場合、まず「最新を表示」で確認する。同じ画面で同じ内容を再試行すると同じ要求IDを使う。本人の未送信文と再送用IDはダイアログを閉じると失われる。別画面で再入力する前に履歴を確認する。Teams の旧版がチャットに未対応の場合も、意見投稿や開発依頼として代送しない。
