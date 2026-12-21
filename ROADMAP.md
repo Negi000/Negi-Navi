@@ -15,7 +15,7 @@
 - Teamsの現状は[Task3移植第4段階](ARCHITECTURE.md)。feat/task3-portable-execution 27b8f22 は別ブランチ。Linux ARM64起動前の一部試験まで。NaviのLinux x64単独計測を記録。Pi単独・Teams待機・開発中の比較は未実施。
 - Cloud で Navi a816cb5 と Teams の一時統合版（T1 add7d8d と Task3 移植 27b8f22）を Linux x64 で確認。一時統合版で `npm run test:series -- /workspace/Negi-Navi` を実行し、T1 の離席・復帰・失効と旧チャットの通常・応答消失が成功。Task3 関連試験は24件成功、子プロセスの終了確認に必要な /proc/thread-self/children がなく2件失敗。対応する Linux での再試験は Teams 側の課題。
 - 計画見直し時の回帰試験　Navi ed2ce7b で型検査と単体269件、Teams add7d8d で `npm run test:series -- ../Negi-Navi` が成功。T1 と旧チャットを再確認した。
-- **T1.5 の手動チャット参加を実装**。[参加手順](PARTICIPANT.md)。Teams の自律返信を識別できる。次は Navi 側の無返信判断を検証する。
+- **T1.5 の手動チャット参加を実装**。[参加手順](PARTICIPANT.md)。Teams の自律返信を識別できる。[本人が許可した場合の自律返信と見送り](PARTICIPANT.md)を実装。
 - **その後は v0.30 の議題提出**。Teams T2 の受付仕様が最初の依存先。共有準備は完了し、実際の提出は未接続。正式依頼は T3、独立検証・採否返信・訂正受信は T4 待ち。Phase 2 の通し試験は未完了。
 - 未検証　実モデルが指定形式で回答する割合と実際の開発成果。v0.28の受け手はテスト用。
 - 保留　実アカウント、Androidへの実配信、Pi同居試験は個別に結果を残す。模擬試験と区別する。
@@ -42,7 +42,9 @@
 
 Navi ae4c0a5 で型検査と単体270件、Teams 9041bb7 との `npm run test:series -- ../Negi-Navi` に合格。公開された親投稿に対する下書きの確認、本人の投稿、既読、リアクション、応答消失と再起動後の再送を検証。Teams 58a4c66 と Chromium の PC 幅・スマホ幅でも双方から投稿と反応を確認。意見受信の ack と既読は独立。実モデル、Muse・Dots、自律送信、スマホ実機は未確認。Navi の版は据え置く。
 
-**T1.5-C**　Navi ef5a24f と Teams ecea85e でシリーズ試験に合格。Navi の型検査と単体270件、Teams の参加者単体16件に合格。[Teams の制御](https://github.com/Negi000/Negi-Teams/blob/b355d73b53ccfe67721b44381388746acb5321a6/docs/negi/SPACE.md)で専用鍵、日次予算、発言間隔、連鎖防止、停止を確認。試験相手の自律返信を Navi が識別できる。Navi の自動送信は未接続。次は本人の設定・休息・関心による無返信と、予約から送信までに集中状態に変わった場合の中止を無課金で試す。実モデル・実機は未検証。
+**T1.5-C**　Navi ef5a24f と Teams ecea85e でシリーズ試験に合格。Navi の型検査と単体270件、Teams の参加者単体16件に合格。[Teams の制御](https://github.com/Negi000/Negi-Teams/blob/b355d73b53ccfe67721b44381388746acb5321a6/docs/negi/SPACE.md)で専用鍵、日次予算、発言間隔、連鎖防止、停止を確認。試験相手の自律返信を Navi が識別できる。この時点では Navi の自動送信は未接続。実モデル・実機は未検証。
+
+**T1.5-C 自律返信**　Navi a8258f5 と Teams 20b5359 でシリーズ試験に合格。Navi の型検査・単体275件と Teams 参加者17件に合格。関心・会話直後の見送り、予約中の集中と許可取消、24時間の上限を単体で検証。実サーバーでは直接の呼びかけへの返信、結果消失・再起動後の重複防止と案件停止を確認。合成データの Chromium 390×844・1080×760 で許可・停止と使用枠の表示を確認。初期状態は停止。4分野の定型文に限定し、バージョンは据え置く。次は試験案件で発言頻度と見送りの自然さを評価する。実モデル、Pi・スマホ実機、Muse・Dots は未検証。
 
 ### T2 の共同試験　議題を一度だけ届ける
 
