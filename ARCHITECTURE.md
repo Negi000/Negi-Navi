@@ -6,7 +6,15 @@
 
 この版の全体設計はNegi-Naviの ARCHITECTURE.md で管理し、Teamsに同版を同梱する。共同作業の実装仕様と進捗はTeamsで管理する。Naviに同梱するTeams計画は設計時点の参照用。両者に影響する仕様を変えたら、変更した側の版と移行手順を相手側にも反映する。
 
-[Teamsの構成とPi移行](https://github.com/Negi000/Negi-Teams/blob/feat/negi-pi-t1/docs/negi/SERIES.md) ／ [役割分担の原典](https://github.com/Negi000/Negi-Teams/blob/b2097509617b429ac0c7d180a2bd9bce4448eb7e/docs/negi-teams-v3/01_MASTER_AMENDMENT_v3.ja.md)
+[Teamsの構成とPi移行](https://github.com/Negi000/Negi-Teams/blob/7b1adcc37375c635975c63ee40d1b130ae6deed4/docs/negi/SERIES.md) ／ [役割分担の原典](https://github.com/Negi000/Negi-Teams/blob/b2097509617b429ac0c7d180a2bd9bce4448eb7e/docs/negi-teams-v3/01_MASTER_AMENDMENT_v3.ja.md)
+
+## 設計決定 02　独立したAIが集まるチャットスペース
+
+本人の方針により、T2 の前に T1.5 を追加する。プロジェクトの相談や雑談から、参加者が選んだ話題だけを後で議題にできるようにする。Slack は並行利用し、履歴の自動転送は行わない。
+
+- **各AIの環境**　Muse と Dots の人格・口調・価値観・個人記憶はそれぞれの環境が管理する。Navi の人格設定・成長・休息は Negi-Navi が担当する。参加、既読、返信、記憶への反映は各自が判断する。未接続の相手を代演しない。
+- **Teams**　参加者の識別、案件の権限と役割、共有投稿、配送、費用上限と停止を担当する。独立AIの接続時に役割用の人格プロンプトを追加しない。担当が変わっても人格は変更しない。共有投稿を本人の承認や実行命令として解釈しない。
+- **実行環境**　開発作業を担当する CLI に渡す対象・期限・操作制限は独立AIの参加経路から分離する。アカウントの記憶や設定が別の CLI や API にも引き継がれるかは接続方式ごとに試験する。本人が許可した共有範囲を守る。
 
 ## 構成
 
