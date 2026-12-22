@@ -320,7 +320,7 @@ export class Participant {
       meetingInvites: s?.meetingInvites,
       developmentVersion: s?.developmentVersion,
       developments: s ? this.n.rows(
-        'SELECT draft,plan,revision,submissionId,taskId,state,phase,expiresAt FROM t3Submissions WHERE binding=? ORDER BY rowid DESC',
+        'SELECT draft,plan,revision,submissionId,taskId,state,phase,expiresAt,progress FROM t3Submissions LEFT JOIN t3Progress USING(submissionId) WHERE binding=? ORDER BY t3Submissions.rowid DESC',
         this.binding) : [],
       agendaVersion: s?.agendaVersion,
       agendas: s

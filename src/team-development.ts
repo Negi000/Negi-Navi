@@ -4,6 +4,7 @@ import { check, number } from './domain.ts';
 import { shareCommand } from './sharing.ts';
 
 export const developmentSchema = `
+CREATE TABLE IF NOT EXISTS t3Progress(submissionId TEXT PRIMARY KEY, progress TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS t3Submissions(
  binding TEXT, draft INTEGER, plan INTEGER, revision INTEGER, submissionId TEXT UNIQUE,
  taskId TEXT, state TEXT NOT NULL, expiresAt INTEGER, phase TEXT, cancelId TEXT,
@@ -103,6 +104,10 @@ export async function development(
       : r.state === 'planning'
         ? [null, 'received', 'starting', 'running', 'needs-reconciliation']
         : [null];
+  check(r.progress === undefined || (a.action === 'status' && r.phase === 'completed' &&
+    ['pausing','running','resumable','waiting','stopping','interrupted','failed','awaiting-verification',
+      'verifying','review','accepted','verification-failed','check'].includes(r.progress)),
+    'Teams の実行記録を確認できません。');
   check(
     r.submissionId === submissionId &&
       r.revision === row.revision &&
@@ -128,6 +133,14 @@ export async function development(
     r.phase,
     submissionId,
   );
+  if (a.action === 'status' && r.phase === 'completed') {
+    if (r.progress) {
+      n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.progress);
+      return 'Teams での実行状況を更新しました。';
+    }
+    n.run('DELETE FROM t3Progress WHERE submissionId=?',submissionId);
+    return '計画作成が完了しました。実行状況は未確認です。';
+  }
   if (r.state === 'pending') return 'Teams が正式依頼を受け付けました。実行は未承認です。';
   if (r.state === 'cancelled') return '正式依頼を取り消しました。';
   if (r.state === 'expired') return '受付期限が切れました。';

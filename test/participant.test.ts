@@ -405,3 +405,29 @@ test('a direct invitation wins the last slot over open questions, unless it is i
     assert.match(finishes()[0].text, decline ? /歩数/ : /夜は/);
   }
 });
+
+test('formal progress is a scoped observation, never a stop credential or approval', async (t) => {
+  const { development, developmentSchema } = await import('../src/team-development.ts');
+  const { n } = fixture(t);
+  n.db.exec(developmentSchema);
+  const taskId = 'ddddeeee-aaaa-4aaa-aaaa-111122223333';
+  n.run(`INSERT INTO t3Submissions(binding,draft,plan,revision,submissionId,state,taskId)
+    VALUES('grant',1,1,2,'req','planning',?)`,taskId);
+  const lookup = (extra: object, binding = 'grant') =>
+    development(n, project, 'walk', binding, {action:'status',submissionId:'req'}, async (op, fields) => {
+      assert.equal(op,'developmentStatus');
+      assert.deepEqual(fields,{submissionId:'req'});
+      return {submissionId:'req',taskId,revision:2,state:'closed',phase:'completed',expiresAt:1000,...extra};
+    });
+  const stored = () => n.row('SELECT * FROM t3Progress WHERE submissionId=?','req');
+  await assert.rejects(lookup({progress:'running'},'other'));
+  await assert.rejects(lookup({progress:'running',revision:3}));
+  for (const progress of ['running','pausing','resumable','running','stopping','interrupted']) {
+    await lookup({progress,stopSha256:'private'});
+    assert.deepEqual({...stored()},{submissionId:'req',progress});
+  }
+  await assert.rejects(lookup({progress:'start'}));
+  assert.equal(stored()?.progress,'interrupted');
+  await lookup({});
+  assert.ok(!stored());
+});

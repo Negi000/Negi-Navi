@@ -1030,6 +1030,9 @@ function growth() {
 }
 const teamProvider = {openai:'OpenAI',gemini:'Google Gemini',anthropic:'Anthropic Claude'};
 const developmentLabels = {unknown:'受付未確認',pending:'担当選択待ち',cancelling:'取消未確認',cancelled:'取消済み',expired:'期限切れ',planning:'計画担当へ引き渡し中',closed:'計画受付終了'};
+const executionLabels = {waiting:'開始待ち',running:'隔離実行中',pausing:'一時停止を予約済み',resumable:'未実行の工程から再開可能',
+  stopping:'停止を確認中',interrupted:'中断・再計画が必要',failed:'実行失敗','awaiting-verification':'固定検証待ち',
+  verifying:'検証中',review:'確認待ち',accepted:'レビュー受入済み','verification-failed':'検証不合格',check:'Teams で要確認'};
 const planningLabels = {received:'受付済み',starting:'準備中',running:'計画作成中',completed:'計画作成完了',failed:'失敗',interrupted:'中断','not-sent':'未送信','needs-reconciliation':'要照合'};
 const agendaLabels = {unknown:'受付未確認',pending:'受付済み',cancelling:'取消未確認',cancelled:'取消済み',started:'会議開始済み・取消不可'};
 function participantPanel() {
@@ -1053,7 +1056,8 @@ function participantPanel() {
     ${x.developments.map(r => card(`試作案 #${r.plan} ／ 第${r.revision}版　${developmentLabels[r.state]}
     <p>依頼ID　${esc(r.taskId || '未確認')}<br>要求ID　${esc(r.submissionId)}</p>
     ${r.expiresAt ? '<p>受付期限　' + new Date(r.expiresAt).toLocaleString() + '</p>' : ''}
-    <p>${r.phase ? planningLabels[r.phase] + ' ／ ' : ''}実行には別途承認が必要です。</p>
+    <p>${r.phase ? planningLabels[r.phase] + ' ／ ' : ''}${r.progress ? '前回照会時　' + executionLabels[r.progress] :
+      r.phase === 'completed' ? '実行状況は未確認です。' : '実行には別途承認が必要です。'}</p>
     ${writable && x.developmentVersion === 1 ? btn('依頼を照会','developmentStatus',r.submissionId) +
       (['pending','cancelling'].includes(r.state) ? btn('依頼を取り消す','developmentCancel',r.submissionId) : '') : ''}`)).join('')}</details>`;
   if (x.agendas?.length) controls += `<details><summary>議題の提出履歴（${x.agendas.length}）</summary>
