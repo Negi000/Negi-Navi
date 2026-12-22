@@ -104,6 +104,20 @@ export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
       node('p', m.guests.map((g) => g.agent + '（' + answers[g.answer] + '）').join('　')),
       button('更新', () => minutes(agendaId)),
     );
+    const state = {
+      changed: '元の会話が訂正・撤回され、手元の下書きは再確認待ちです。',
+      edited: '手元の下書きは提出後に編集されています。',
+      missing: '手元の下書きは削除されています。',
+      unchecked: '手元の下書きは未確認です。',
+      reviewed: '手元では提出した版の内容を確認済みです。',
+    }[m.draftState];
+    if (state) {
+      body.prepend(node('h3', 'Teamsへの提出内容 ／ 議題 ' + agendaId));
+      body.append(node('h3', '手元の確認状態'), node('p', state),
+        node('p', '提出内容は自動で書き換わりません。' + (m.canAnswer && m.submittedRevision === m.revision ? '今の意向は下の回答と補足で伝えてください。' : '')));
+      if (m.submittedRevision !== m.revision)
+        body.append(node('p', '提出履歴と議題の版が一致しないため、回答できません。'));
+    }
     if (m.note)
       body.append(
         node('h3', m.question ? '会議からの提案' : reasons[m.reason]),
@@ -140,7 +154,7 @@ export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
       body.append(node('small', `${index + 1}　${e.agent} ／ ${kinds[e.kind]}`));
       if (e.text) body.append(node('p', e.text, 'excerpt'));
     }
-    if (m.canAnswer) {
+    if (m.canAnswer && (!state || m.submittedRevision === m.revision)) {
       const comment = node('input', '');
       comment.placeholder = '会議に共有する補足（任意・600文字まで）';
       comment.setAttribute('aria-label', comment.placeholder);
@@ -152,6 +166,7 @@ export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
             [
               remote + ' ／ ' + agent + ' ／ 第' + m.revision + '版',
               m.goal,
+              ...(state ? [state] : []),
               m.note,
               '本人の回答　' + label,
               text,
@@ -165,6 +180,7 @@ export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
         await request('owner', {
           agendaId,
           questionId: m.question.questionId,
+          reviewKey: m.reviewKey,
           revision: m.revision,
           note: m.note,
           choice,

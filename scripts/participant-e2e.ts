@@ -348,23 +348,42 @@ try {
     console.log(
       'T2 meeting participants continued while Navi was offline and minutes matched after restart.',
     );
-    const heldId = peer('submitAgenda', {
-      requestId: 'hold',
-      revision: 2,
-      goal: '色を変える',
-      later: '公開',
-      success: '読める',
-    }).agendaId;
+    const ideaTurn = source('歩数で背景色を変えてみたい');
+    const correction = source('訂正、通勤中は色を変えたくない');
+    const colorIdea = n!.capture(project, 'Navi', '本人', '歩数で背景色を変えてみたい', ideaTurn);
+    const color = {kind:'agenda',remote:'walk',goal:'歩数で背景色を変える',later:'実際の歩数',success:'文字を読める'};
+    n!.command(project, {op:'savePlan', left:colorIdea, title:'本人用の試作',trial:'私的なメモ', ...color});
+    const colorPlan = n!.board(project,'').plans[0].id;
+    const saved = (await api('sharing',{action:'save',plan:colorPlan,stamp:null,content:color})).value;
+    const approved = (await api('sharing',{action:'review',plan:colorPlan,stamp:saved.stamp,confirm:true})).value;
+    await api('t2Agenda',{epoch,plan:colorPlan,revision:approved.revision,remote:'walk',
+      action:'submit',stamp:approved.stamp,confirm:true});
+    const submitted = (await view()).agendas.find((a: any) => a.draft === approved.id);
+    assert.equal(submitted.state, 'pending');
+    const heldId = submitted.agendaId;
+    assert.ok(heldId && heldId !== agendaId);
     const hold = (op: string, input: object) =>
       JSON.parse(
         team('dist/server/server/participants/meeting-admin.js', op, 'walk', heldId, JSON.stringify(input)),
       );
-    hold('open', { agents: ['peer', 'navi'], turns: 4, seconds: 600, micros: 0 });
+    hold('open', { agents: ['peer', 'third', 'navi'], turns: 4, seconds: 600, micros: 0 });
+    const readHeld = () => meetings('minutes', {agendaId:heldId});
+    assert.equal((await readHeld()).draftState, 'reviewed');
+    await revise('replace', ideaTurn, correction);
+    const during = await readHeld();
+    assert.equal(during.draftState, 'changed');
+    assert.equal(during.goal, color.goal);
+    assert.equal(during.later, color.later);
+    assert.equal(during.success, color.success);
+    await api('t2Agenda', {epoch,action:'status',submissionId:submitted.submissionId});
+    assert.equal((await view()).agendas.find((a:any) => a.agendaId === heldId).state, 'started');
     now = Date.parse('2027-05-11T23:30:00+09:00');
     await tick();
     await state('away');
     peer('meetingReply', { agendaId: heldId, requestId: 'owner-join', answer: 'joined' });
     peer('meetingSpeak', { agendaId: heldId, requestId: 'owner-opinion', kind: 'opinion', text: '青で試す' });
+    third('meetingReply', {agendaId:heldId, requestId:'color-join', answer:'joined'});
+    third('meetingSpeak', {agendaId:heldId, requestId:'color-objection', kind:'objection', text:'文字の読みやすさも確認したい'});
     const held = hold('close', { outcome: 'decision', note: '青で試す案でよいですか', ownerRelay: 'navi' });
     const questionId = held.question.questionId;
     await tick();
@@ -390,11 +409,19 @@ try {
     n!.tick();
     assert.equal(delivered().length, 1);
     assert.equal((await view()).consultation.agendaId, heldId);
+    const pending = await readHeld();
+    assert.equal(pending.draftState, 'changed');
+    assert.equal(pending.question.questionId, questionId);
+    assert.equal(pending.reason, 'owner_required');
+    assert.equal(pending.entries[1].kind, 'objection');
+    assert.equal(pending.ownerReply, undefined);
+    assert.doesNotMatch(JSON.stringify(pending), /通勤中|私的なメモ/);
     const owner = {
       agendaId: heldId,
       questionId,
       note: held.note,
-      revision: 2,
+      revision: approved.revision,
+      reviewKey: pending.reviewKey,
       requestId: 'reply-owner',
       confirm: true,
       choice: 'accept',
@@ -403,6 +430,12 @@ try {
     await meetings('owner', { ...owner, confirm: false }, 400);
     await meetings('owner', { ...owner, note: '変更' }, 400);
     await meetings('owner', { ...owner, comment: '秘密' }, 400);
+    await revise('withdraw', correction);
+    await meetings('owner', owner, 400);
+    const refreshed = await readHeld();
+    assert.equal(refreshed.reason, 'owner_required');
+    assert.notEqual(refreshed.reviewKey, pending.reviewKey);
+    owner.reviewKey = refreshed.reviewKey;
     drop = 'meetingOwnerReply';
     await meetings('owner', owner, 400);
     await shutdown();
@@ -411,7 +444,13 @@ try {
     const answered = await meetings('minutes', { agendaId: heldId });
     assert.equal(answered.reason, 'decision');
     assert.equal(answered.ownerReply.comment, owner.comment);
-    assert.equal(answered.entries.length, 1);
+    assert.equal(answered.entries.length, 2);
+    assert.equal(answered.agendaId, heldId);
+    assert.equal(answered.goal, color.goal);
+    assert.equal(answered.note, held.note);
+    assert.equal(answered.draftState, 'changed');
+    assert.doesNotMatch(team('dist/server/server/participants/meeting-admin.js', 'show', 'walk', heldId), /通勤中|私的なメモ|reviewKey|draftState/);
+    console.log('Same submitted agenda survived source changes, meeting, consultation and reply.');
     await meetings('owner', { ...owner, choice: 'reject' }, 400);
     console.log('Owner review, snooze, consent, restart and lost reply passed.');
     console.log('Overnight owner question, restart and independent reminder passed.');

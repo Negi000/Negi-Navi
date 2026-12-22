@@ -402,8 +402,11 @@ export class Participant {
           const result = await teamMeeting(
             a,
             available,
-            (id) =>
-              !!this.n.row('SELECT 1 FROM t2Submissions WHERE binding=? AND agendaId=?', this.binding, id),
+            (id) => this.n.row(
+              `SELECT s.revision,d.revision AS currentRevision,d.sourceChanged,d.checkedAt,d.stamp
+               FROM t2Submissions s LEFT JOIN shareReady d ON d.id=s.draft AND d.project=? AND d.plan=s.plan
+               WHERE s.binding=? AND s.agendaId=?`, this.project, this.binding, id,
+            ),
             (op, fields) => this.call(op, fields),
             s.ownerReplyVersion === 1 ? this.c.agent : undefined,
           );
