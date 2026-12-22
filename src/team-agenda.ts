@@ -60,6 +60,11 @@ export async function agenda(
   }
   const row = n.row('SELECT * FROM t2Submissions WHERE binding=? AND submissionId=?', binding, submissionId);
   check(row);
+  const recovering = a.expectedAgendaId !== undefined;
+  if (recovering)
+    check(a.action === 'status' && row.state === 'unknown' && !row.agendaId &&
+      row.revision === a.revision && typeof a.expectedAgendaId === 'string',
+      '提出履歴が変わりました。議事録を更新してください。');
   if (cancel) {
     check(a.confirm === true && (row.state === 'pending' || row.state === 'cancelling'));
     fields.requestId = row.cancelId ?? randomUUID();
@@ -77,6 +82,7 @@ export async function agenda(
   ]);
   if (
     r.submissionId !== submissionId ||
+    (recovering && (r.agendaId !== a.expectedAgendaId || r.state !== 'started')) ||
     r.revision !== row.revision ||
     typeof r.agendaId !== 'string' ||
     !/^[a-zA-Z0-9_.-]{1,64}$/.test(r.agendaId) ||

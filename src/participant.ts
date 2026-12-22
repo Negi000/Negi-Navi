@@ -402,13 +402,19 @@ export class Participant {
           const result = await teamMeeting(
             a,
             available,
-            (id) => this.n.row(
-              `SELECT s.revision,d.revision AS currentRevision,d.sourceChanged,d.checkedAt,d.stamp
+            (id, own) => this.n.row(
+              `SELECT s.submissionId,s.agendaId,s.plan,s.state,s.revision,
+                      d.revision AS currentRevision,d.sourceChanged,d.checkedAt,d.stamp
                FROM t2Submissions s LEFT JOIN shareReady d ON d.id=s.draft AND d.project=? AND d.plan=s.plan
-               WHERE s.binding=? AND s.agendaId=?`, this.project, this.binding, id,
+               WHERE s.binding=? AND (s.agendaId=? OR s.submissionId=?)`,
+              this.project, this.binding, id, own ?? null,
             ),
             (op, fields) => this.call(op, fields),
             s.ownerReplyVersion === 1 ? this.c.agent : undefined,
+            (revision) => Number.isSafeInteger(revision) && !!this.n.row(
+              "SELECT 1 FROM t2Submissions WHERE binding=? AND state='unknown' AND revision=? LIMIT 1",
+              this.binding, revision,
+            ),
           );
           if (a.action === 'owner' && s.ownerQuestion?.questionId === a.questionId) delete s.ownerQuestion;
           return result;

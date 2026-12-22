@@ -5,6 +5,10 @@ import { perspective } from './participation.ts';
 
 const id = (s: unknown) => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/.test(s);
 type Submission = {
+  submissionId: string;
+  agendaId: string | null;
+  plan: number;
+  state: string;
   revision: number;
   currentRevision: number | null;
   sourceChanged: number | null;
@@ -15,9 +19,10 @@ type Submission = {
 export async function teamMeeting(
   a: any,
   available: () => boolean,
-  submitted: (agendaId: string) => Submission | undefined,
+  submitted: (agendaId: string, ownSubmissionId?: string | null) => Submission | undefined,
   call: (op: string, fields: Record<string, unknown>) => Promise<any>,
   relay?: string,
+  hasUnresolved?: (revision: number) => boolean,
 ) {
   check(available(), '離席中は会議を開けません。');
   if (a.action === 'list') {
@@ -39,10 +44,25 @@ export async function teamMeeting(
   }
   const agendaId = str(a.agendaId, 64);
   check(id(agendaId));
-  const { meeting: m } = await call('meetingMinutes', { agendaId });
+  const { meeting: m, ownSubmissionId } = await call('meetingMinutes', { agendaId });
+  check(ownSubmissionId == null || id(ownSubmissionId));
   check(m?.agendaId === agendaId && Array.isArray(m.entries) && Array.isArray(m.guests));
   const suggestion = perspective(str(m.goal, 600));
-  const local = submitted(agendaId);
+  const local = submitted(agendaId, ownSubmissionId);
+  // Older servers omit ownSubmissionId. Never infer a match from the title or text.
+  if (local && ownSubmissionId !== undefined)
+    check(ownSubmissionId === local.submissionId && (!local.agendaId || local.agendaId === agendaId),
+      '議題IDと提出履歴が一致しません。');
+  const recovery = local && local.agendaId === null
+    ? { submissionId: local.submissionId, plan: local.plan, revision: local.revision } : undefined;
+  if (recovery) {
+    check(local?.state === 'unknown' && recovery.revision === m.revision && recovery.submissionId === ownSubmissionId,
+      '受付未確認の提出と議題の版が一致しません。');
+    check(a.action === 'minutes', '先に受付状況を照会し、議事録を更新してください。');
+    return { ...m, suggestion: undefined, interested: false, canAnswer: false, recovery, legacyWarning: false,
+      draftState: undefined, reviewKey: undefined, submittedRevision: undefined };
+  }
+  const legacyWarning = !local && ownSubmissionId === undefined && !!hasUnresolved?.(m.revision);
   const interested = !!local || !!suggestion;
   // Compare the reviewed Teams proposal to the current local approval after the
   // network read. Neither the local stamp nor the private draft goes to Teams.
@@ -55,7 +75,7 @@ export async function teamMeeting(
   ])).digest('hex') : undefined;
   const canAnswer =
     !!relay && m.reason === 'owner_required' && id(m.question?.questionId) && m.question.relay === relay;
-  if (a.action === 'minutes') return { ...m, suggestion, interested, canAnswer,
+  if (a.action === 'minutes') return { ...m, suggestion, interested, canAnswer, recovery: undefined, legacyWarning,
     draftState, reviewKey, submittedRevision: local?.revision };
   if (a.action === 'owner') {
     check(

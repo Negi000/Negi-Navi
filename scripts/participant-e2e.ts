@@ -77,6 +77,7 @@ let n: Navi,
   server: Server,
   base: string,
   drop = '',
+  submitCount = 0,
   calls = 0;
 const key = (file: string) => readFileSync(join(folder, file), 'utf8').trim();
 async function boot(file = 'navi', autonomous = false) {
@@ -88,6 +89,7 @@ async function boot(file = 'navi', autonomous = false) {
     async (url, init) => {
       calls++;
       const op = JSON.parse(String(init?.body)).op;
+      if (op === 'submitAgenda') submitCount++;
       if (op === 'ack') assert(n.row('SELECT 1 FROM t1Inbox'));
       // Synchronous peer CLI calls can outlast the server's idle socket timeout.
       const headers = new Headers(init?.headers);
@@ -454,6 +456,61 @@ try {
     await meetings('owner', { ...owner, choice: 'reject' }, 400);
     console.log('Owner review, snooze, consent, restart and lost reply passed.');
     console.log('Overnight owner question, restart and independent reminder passed.');
+
+    // Identical public content and revision, but a different draft and receipt.
+    const recoverySource = source('歩数と色の別の試作');
+    const extraIdea = n!.capture(project, 'Navi', '本人', '配色をもう一度検討', recoverySource);
+    n!.command(project, {op:'savePlan', left:extraIdea, title:'別件', trial:'本人用', ...color});
+    const extraPlan = n!.board(project,'').plans[0].id;
+    const extra = (await api('sharing',{action:'save',plan:extraPlan,stamp:null,content:color})).value;
+    const ready = (await api('sharing',{action:'review',plan:extraPlan,stamp:extra.stamp,confirm:true})).value;
+    const beforeSubmit = submitCount;
+    drop = 'submitAgenda';
+    await api('t2Agenda', {epoch,plan:extraPlan,revision:ready.revision,remote:'walk',
+      action:'submit',stamp:ready.stamp,confirm:true}, 400);
+    const lost = (await view()).agendas.find((x:any) => x.draft === ready.id);
+    assert.equal(lost.state, 'unknown');
+    assert.equal(lost.agendaId, null);
+    await shutdown();
+    const adminRows = JSON.parse(team('dist/server/server/participants/agenda-admin.js','list','walk'));
+    const remoteId = adminRows.find((x:any) => x.submissionId === lost.submissionId).agendaId;
+    assert.notEqual(remoteId, heldId);
+    const manageLost = (op: string, data: object) => JSON.parse(
+      team('dist/server/server/participants/meeting-admin.js', op, 'walk', remoteId, JSON.stringify(data)));
+    manageLost('open', {agents:['peer','navi'],turns:4,seconds:600,micros:0});
+    peer('meetingReply',{agendaId:remoteId,requestId:'recover-join',answer:'joined'});
+    peer('meetingSpeak',{agendaId:remoteId,requestId:'recover-speak',kind:'opinion',text:'青で試す'});
+    const recoveredQuestion = manageLost('close',{outcome:'decision',note:held.note,ownerRelay:'navi'});
+    await boot();
+    assert.equal((await view()).consultation.agendaId, remoteId);
+    await revise('withdraw', recoverySource);
+    assert.equal((await readHeld()).recovery, undefined);
+    const inspect = () => meetings('minutes', {agendaId:remoteId});
+    const unlinked = await inspect();
+    assert.equal(unlinked.canAnswer, false);
+    assert.equal(unlinked.recovery.submissionId, lost.submissionId);
+    const response = {agendaId:remoteId,questionId:recoveredQuestion.question.questionId,revision:ready.revision,
+      note:held.note,confirm:true,requestId:'recovered-owner',choice:'reject'};
+    await meetings('owner', response, 400);
+    const lookup = {epoch,action:'status',submissionId:lost.submissionId,revision:ready.revision,
+      expectedAgendaId:remoteId};
+    await api('t2Agenda',{...lookup,expectedAgendaId:heldId},400);
+    assert.ok((await inspect()).recovery);
+    drop = 'agendaStatus';
+    await api('t2Agenda',lookup,400);
+    await shutdown();
+    await boot();
+    assert.ok((await inspect()).recovery);
+    await api('t2Agenda',lookup);
+    const linked = await inspect();
+    assert.equal(linked.recovery, undefined);
+    assert.equal(linked.canAnswer, true);
+    assert.equal(linked.draftState, 'changed');
+    await meetings('owner', {...response,reviewKey:linked.reviewKey});
+    assert.equal((await inspect()).reason, 'owner_rejected');
+    assert.equal((await readHeld()).reason, 'decision');
+    assert.equal(submitCount, beforeSubmit + 1);
+    console.log('Lost receipt and lookup recovered by exact request ID without resubmission or title matching.');
     await shutdown();
     await boot();
   }

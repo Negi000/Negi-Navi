@@ -104,6 +104,20 @@ export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
       node('p', m.guests.map((g) => g.agent + '（' + answers[g.answer] + '）').join('　')),
       button('更新', () => minutes(agendaId)),
     );
+    if (m.legacyWarning)
+      body.append(node('p', '受付未確認の提出があります。接続先が要求IDを返さないため、この会議との対応は不明です。「依頼」の提出履歴から照会してください。'));
+    if (m.recovery) {
+      const { plan, revision, submissionId } = m.recovery;
+      body.append(
+        node('h3', '提出の受付が未確認です'),
+        node('p', '試作案 #' + plan + ' ／ 第' + revision + '版 ／ 要求ID ' + submissionId, 'excerpt'),
+        node('p', '提出時の要求IDでTeamsに照会します。議題を再送せず、手元の下書きとの対応を確認してから回答できます。'),
+        button('再送せず受付を照会', async () => {
+          await call('t2Agenda', { action: 'status', epoch, submissionId, revision, expectedAgendaId: agendaId });
+          await minutes(agendaId);
+        }, true),
+      );
+    }
     const state = {
       changed: '元の会話が訂正・撤回され、手元の下書きは再確認待ちです。',
       edited: '手元の下書きは提出後に編集されています。',
@@ -132,7 +146,7 @@ export function openMeetings({ remote, agent, epoch }, call, initialAgenda) {
         ),
         node('p', m.ownerReply.comment || '追記なし', 'excerpt'),
       );
-    if (!m.reason && m.answer === 'invited') {
+    if (!m.recovery && !m.reason && m.answer === 'invited') {
       const reply = m.interested ? '参加' : '辞退';
       body.append(
         node(
