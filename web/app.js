@@ -547,8 +547,9 @@ function sharing(planId) {
   function review() {
     destination = v.participant;
     const c = current.content, done = current.checkedAt != null;
-    const receipt = destination?.agendas?.find(r => r.draft === current.id && r.revision === current.revision);
-    const canSubmit = done && c.kind === 'agenda' && destination?.agendaVersion === 1 &&
+    const formal = c.kind === 'request';
+    const receipt = (formal ? destination?.developments : destination?.agendas)?.find(r => r.draft === current.id && r.revision === current.revision);
+    const canSubmit = done && (formal ? destination?.developmentVersion : destination?.agendaVersion) === 1 &&
       destination.remote === c.remote && destination.state === 'active' && destination.mode === 'auto' &&
       !destination.offline && destination.access === 'speak' && (!receipt || receipt.state === 'unknown');
     const complete = c.remote && c.goal && c.later && c.success;
@@ -556,11 +557,13 @@ function sharing(planId) {
       ${current.sourceChanged ? '<p><strong>元の会話に訂正・撤回などの変更があります。</strong>下書きの本文は変えていません。必要な箇所を編集してから再確認してください。提出済みの議題は「依頼」の提出履歴で確認できます。</p>' : ''}
       <p>提出先　Negi-Teams ／ ${esc(c.remote || '未指定')}</p>
       ${Object.entries(labels).map(([key,label]) => `<strong>${label}</strong><p class="excerpt">${esc(c[key] || '未入力')}</p>`).join('')}
-      <p>${c.kind === 'request' ? '正式な依頼はT3の接続待ちです。' :
+      <p>${formal ? (receipt ? '正式依頼　' + developmentLabels[receipt.state] + '。Teams 欄で履歴を確認できます。' :
+        destination?.developmentVersion !== 1 ? '接続先の正式依頼受付を確認できません。' :
+        '計画作成のみを依頼します。受付期限は最長24時間です。コード実行と支出は許可されません。') :
         receipt ? '提出履歴　' + agendaLabels[receipt.state] + '。Teams 欄で照会・取消できます。' :
         destination?.epoch && destination.agendaVersion !== 1 ? '接続先は議題受付に未対応です。' :
         '内容確認だけでは送信されません。提出には同じ案件への参加と発言権限が必要です。'}</p>
-      ${canSubmit ? button('submitAgenda', receipt ? '同じ要求IDで再送' : '議題の提出へ',true) : ''}
+      ${canSubmit ? button(formal ? 'submitDevelopment' : 'submitAgenda', receipt ? '同じ要求IDで再送' : formal ? '正式な開発依頼へ' : '議題の提出へ',true) : ''}
       ${receipt ? '<p>下書きの編集・削除や確認の撤回では提出は取り消されません。</p>' : ''}
       ${complete ? '' : empty('案件IDと3項目を入力すると確認できます。')}
       <div class="row">${done ? button('revoke', '内容確認を取り消す') : complete ? button('review', current.sourceChanged ? '変更を踏まえて再確認する' : 'この版の内容を確認した', true) : ''}
@@ -607,16 +610,17 @@ function sharing(planId) {
     if (busy) return;
     busy = true;
     try {
-      if (action === 'submitAgenda') {
+      if (action === 'submitAgenda' || action === 'submitDevelopment') {
+        const formal = action === 'submitDevelopment';
         const {remote,epoch,agent} = destination;
         const {goal,later,success} = current.content;
         if (!confirm(`Teams の ${remote} に ${agent} の発言権限で第${current.revision}版を提出しますか？
 目的　${goal}
 対象外　${later}
 受入条件　${success}
-受付は無料です。会議開始前まで取消できます。提出だけで会議や開発は始まりません。`)) return;
+${formal ? '正式な開発依頼です。登録済みの担当による計画作成のみ、実行予算は0です。受付は最長24時間、担当への引き渡し前まで取消できます。' : '受付は無料です。会議開始前まで取消できます。提出だけで会議や開発は始まりません。'}`)) return;
         try {
-          await act('t2Agenda',{action:'submit',plan,remote,epoch,stamp:current.stamp,revision:current.revision,confirm:true});
+          await act(formal ? 't3Development' : 't2Agenda',{action:'submit',plan,remote,epoch,stamp:current.stamp,revision:current.revision,confirm:true});
           dialog.close();
         } finally { await show(); }
         return;
@@ -654,7 +658,7 @@ function sharing(planId) {
         return run(a, { confirm: true, sourceConfirmed: true });
       return;
     }
-    if (a === 'submitAgenda') return run(a);
+    if (a === 'submitAgenda' || a === 'submitDevelopment') return run(a);
     if (a === 'close') return dialog.close();
     if (a === 'compareForm') return compareForm();
     if (a.startsWith('report-')) {
@@ -1025,6 +1029,8 @@ function growth() {
  ${v.practices.map((r) => card(`${badge(status[r.status])} <small>${r.n}件の依頼</small><h3>${esc(r.label)}</h3><p>${esc(r.body)}</p>${r.status === 'pending' ? btn('承認', 'acceptRule', r.id, 'primary') + ' ' + btn('見送り', 'rejectRule', r.id) : r.status === 'active' ? btn('取り消す', 'revertRule', r.id) : ''}`)).join('')}`;
 }
 const teamProvider = {openai:'OpenAI',gemini:'Google Gemini',anthropic:'Anthropic Claude'};
+const developmentLabels = {unknown:'受付未確認',pending:'担当選択待ち',cancelling:'取消未確認',cancelled:'取消済み',expired:'期限切れ',planning:'計画担当へ引き渡し中',closed:'計画受付終了'};
+const planningLabels = {received:'受付済み',starting:'準備中',running:'計画作成中',completed:'計画作成完了',failed:'失敗',interrupted:'中断','not-sent':'未送信','needs-reconciliation':'要照合'};
 const agendaLabels = {unknown:'受付未確認',pending:'受付済み',cancelling:'取消未確認',cancelled:'取消済み',started:'会議開始済み・取消不可'};
 function participantPanel() {
   const x = v.participant;
@@ -1043,6 +1049,13 @@ function participantPanel() {
     controls += btn('チャットスペースを開く', 't1Space');
   if (writable && x.meetingVersion === 1)
     controls += btn('会議と議事録' + (x.meetingInvites ? '（招待 ' + Number(x.meetingInvites) + '件）' : ''), 't2Meeting');
+  if (x.developments?.length) controls += `<details><summary>正式な開発依頼（${x.developments.length}）</summary>
+    ${x.developments.map(r => card(`試作案 #${r.plan} ／ 第${r.revision}版　${developmentLabels[r.state]}
+    <p>依頼ID　${esc(r.taskId || '未確認')}<br>要求ID　${esc(r.submissionId)}</p>
+    ${r.expiresAt ? '<p>受付期限　' + new Date(r.expiresAt).toLocaleString() + '</p>' : ''}
+    <p>${r.phase ? planningLabels[r.phase] + ' ／ ' : ''}実行には別途承認が必要です。</p>
+    ${writable && x.developmentVersion === 1 ? btn('依頼を照会','developmentStatus',r.submissionId) +
+      (['pending','cancelling'].includes(r.state) ? btn('依頼を取り消す','developmentCancel',r.submissionId) : '') : ''}`)).join('')}</details>`;
   if (x.agendas?.length) controls += `<details><summary>議題の提出履歴（${x.agendas.length}）</summary>
     ${x.agendas.map(r => card(`試作案 #${r.plan} ／ 第${r.revision}版　${agendaLabels[r.state]}
     <p>要求ID　${esc(r.submissionId)}</p>
@@ -1381,6 +1394,14 @@ document.addEventListener('click', async (e) => {
     if (op === 'revisionResults') return await chooseRevision(+id);
     if (op === 'revision') return openRevision(v.turns.find(t => t.id === +id));
     if (op === 'sharing') return sharing(+id);
+    if (op === 'developmentCancel' || op === 'developmentStatus') {
+      const cancel = op === 'developmentCancel';
+      if (cancel && !confirm('この正式依頼を取り消しますか？ 担当への引き渡し後は取り消せません。')) return;
+      try {
+        await act('t3Development',{action:cancel?'cancel':'status',epoch:v.participant.epoch,submissionId:id,confirm:cancel});
+      } finally { await show(); }
+      return;
+    }
     if (op === 'agendaCancel' || op === 'agendaStatus') {
       const cancel = op === 'agendaCancel';
       if (cancel && !confirm('この議題の提出を取り消しますか？ 会議開始後は取り消せません。')) return;

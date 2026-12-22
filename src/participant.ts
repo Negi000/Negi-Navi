@@ -1,3 +1,4 @@
+import {development,developmentSchema} from './team-development.ts';
 import { boundaries } from './deliberation.ts';
 import { teamMeeting } from './team-meeting.ts';
 import {agenda,agendaSchema} from './team-agenda.ts';
@@ -28,6 +29,7 @@ type Status = {
   ownerReplyVersion?: number;
   ownerQuestion?: {agendaId:string;questionId:string};
   meetingInvites?: number;
+  developmentVersion?: number;
   agendaVersion?: number;
   state: State;
   epoch: string;
@@ -104,6 +106,7 @@ export class Participant {
     }
     n.db.exec(`
   ${agendaSchema}
+  ${developmentSchema}
   CREATE TABLE IF NOT EXISTS t2Later(binding TEXT PRIMARY KEY,questionId TEXT,untilAt INTEGER);
   CREATE TABLE IF NOT EXISTS t1Settings(binding TEXT PRIMARY KEY,mode TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS t1Inbox(binding TEXT, event TEXT, seq INTEGER, topic TEXT, actor TEXT, body TEXT, at INTEGER, PRIMARY KEY(binding,event), UNIQUE(binding,seq));
@@ -139,6 +142,7 @@ export class Participant {
                   : '自律返信の権限・チャンネル・対応版を確認してください。',
       );
     }
+    if (op.endsWith('Development') && r.status === 409) throw new InputError('正式依頼の履歴を再確認してください。');
     if (op.startsWith('meeting') && r.status === 409)
       throw new InputError('会議の状況が変わりました。議事録を再確認してください。');
     if (op === 'quotePreview' && r.status === 403)
@@ -314,6 +318,10 @@ export class Participant {
       consultation: this.consultation(s),
       meetingVersion: s?.meetingVersion,
       meetingInvites: s?.meetingInvites,
+      developmentVersion: s?.developmentVersion,
+      developments: s ? this.n.rows(
+        'SELECT draft,plan,revision,submissionId,taskId,state,phase,expiresAt FROM t3Submissions WHERE binding=? ORDER BY rowid DESC',
+        this.binding) : [],
       agendaVersion: s?.agendaVersion,
       agendas: s
         ? this.n.rows(
@@ -423,18 +431,20 @@ export class Participant {
           throw e;
         }
       }
-      if (a.op === 't2Agenda') {
-        check(s.agendaVersion === 1, 'この Teams は議題受付に未対応です。');
+      if (a.op === 't2Agenda' || a.op === 't3Development') {
+        const formal = a.op === 't3Development';
+        if (formal) check(s.developmentVersion === 1, 'この Teams は正式依頼に未対応です。');
+        else check(s.agendaVersion === 1, 'この Teams は議題受付に未対応です。');
         check(
           s.access === 'speak' && s.state === 'active' && this.mode === 'auto' && this.decide().join,
           '発言権限と参加状態を確認してください。',
         );
         try {
-          return await agenda(this.n, this.project, this.c.remote, this.binding, a, (op, fields) =>
+          return await (formal ? development : agenda)(this.n, this.project, this.c.remote, this.binding, a, (op, fields) =>
             this.call(op, fields),
           );
         } catch (e) {
-          if (e instanceof Incompatible) throw new InputError('Teams の対応版と議題の受付を確認できません。');
+          if (e instanceof Incompatible) throw new InputError('Teams の対応版と提出先の受付を確認できません。');
           throw e;
         }
       }
@@ -521,7 +531,7 @@ export class Participant {
         this.error = 'Teamsとの通信を確認できません。個人の会話は続けられます。';
         this.due = this.n.now() + Math.min(300000, 5000 * 2 ** this.failures++);
       }
-      if (a?.op === 't2Meeting' || a?.op === 't1Space' || a?.op === 't2Agenda')
+      if (a?.op === 't2Meeting' || a?.op === 't1Space' || a?.op === 't2Agenda' || a?.op === 't3Development')
         throw new InputError(this.error + ' 操作結果は未確認です。');
       return this.error + (a?.op === 't1Opinion' ? ' 送信は未確認です。' : '');
     }

@@ -299,6 +299,39 @@ try {
     assert.equal(list[0].state,'cancelled');
     assert.equal(list[0].goal,content.goal);
     console.log('T2 lost submit, restart, lookup, local deletion and lost cancellation passed.');
+    {
+      assert.equal((await view()).developments.length,0);
+      const trial = n!.capture(project,'Navi','本人','架空データの試作',source('架空データの試作'));
+      const formal = {...content,kind:'request'};
+      n!.command(project,{op:'savePlan',left:trial,title:'非公開のタイトル',trial:'非公開のメモ',...formal});
+      const trialPlan = n!.board(project,'').plans[0].id;
+      const initial = (await api('sharing',{action:'save',plan:trialPlan,stamp:null,content:formal})).value;
+      const reviewed = (await api('sharing',{action:'review',plan:trialPlan,stamp:initial.stamp,confirm:true})).value;
+      const request = {epoch,plan:trialPlan,remote:'walk',revision:reviewed.revision,stamp:reviewed.stamp,action:'submit',confirm:true};
+      for(const invalid of [{confirm:false},{stamp:initial.stamp},{remote:'other'},{revision:20}])
+        await api('t3Development',{...request,...invalid},400);
+      assert.equal((await view()).developments.length,0);
+      drop='submitDevelopment';
+      await api('t3Development',request,400);
+      await shutdown(); await boot();
+      const lost = (await view()).developments[0];
+      assert.equal(lost.state,'unknown');
+      await api('t3Development',request);
+      const pending = (await view()).developments[0];
+      assert.equal(pending.submissionId,lost.submissionId);
+      assert.equal(pending.state,'pending');
+      assert.ok(pending.taskId);
+      await api('t3Development',request,400);
+      const query = {epoch,submissionId:pending.submissionId,action:'status'};
+      drop='cancelDevelopment';
+      await api('t3Development',{...query,action:'cancel',confirm:true},400);
+      assert.equal((await view()).developments[0].state,'cancelling');
+      await api('t3Development',query);
+      const cancelled = (await view()).developments[0];
+      assert.equal(cancelled.taskId,pending.taskId);
+      assert.equal(cancelled.state,'cancelled');
+      console.log('T3 explicit request, lost submit, restart, same ID retry and cancellation passed.');
+    }
     const meetings = (action: string, fields = {}, code = 200) =>
       api('t2Meeting', { action, epoch, ...fields }, code).then((x) => x.value);
     const agendaId = peer('submitAgenda', {
