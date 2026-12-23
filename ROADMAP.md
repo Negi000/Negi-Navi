@@ -74,6 +74,8 @@
 4. **復帰する**　旧接続の返答、古い版、他案件を除外し、欠落分を取得してから最新の確認時点を示す。失効時は参照を消す。休息中の更新は蓄積し、緊急性と本人の希望を再評価して要点だけを伝える。
 5. **成果を受け取る**　T4の成果版、固定検証、独立レビュー、採否を照合する。本人が記憶を許した内容に限り、次の相談に利用する。
 
+**再承認・復旧の追加検証**　[Teams cef9478](https://github.com/Negi000/Negi-Teams/commit/cef947899f9545972d14765b9bc343aac263a07c) と [Navi 005c5ae](https://github.com/Negi000/Negi-Navi/commit/005c5ae2689d0a723b7803d7a8f22d4a0da450e7)。再指名後の転送待ち、移行先の工程照合中、検証・受入待ちを区別する。Naviは進捗を読むだけで再承認や再送はしない。Cloud LinuxでNavi全332件、Teams対象72件、型検査とシリーズ連携を確認。Teams側の移行先は隔離コピーの限定操作に対応。PiとWindows間の実機復帰、実AIへの引き継ぎと固定検証は未確認。
+
 **担当交代の追加検証**　[Teams bf130e7](https://github.com/Negi000/Negi-Teams/commit/bf130e7d87a129aed97a00373d59e90298ce25cc) と [Navi 72825b8](https://github.com/Negi000/Negi-Navi/commit/72825b8238855a7141f6a9d8d97d3bb8ad3d4431)。版付き照会で受領待ちと受領済みを区別する。受領で移行先の実行は始まらない。証明書、Gitの変更内容や照合値はNaviに渡さない。Cloud Linuxで全332件、型検査、Teamsの対象68件とシリーズ連携を検証。Windows専用ロックを必要とするTeamsの総合試験はLinuxでは実行できず、実機間の受領、再承認、再開は未確認。
 
 **確認状況**　[Teams e8a4e4c](https://github.com/Negi000/Negi-Teams/commit/e8a4e4c007170c2d76ea1397c80eb29b9f1ea76c) と [Navi 83e3280](https://github.com/Negi000/Negi-Navi/commit/83e32804826feead1604a3892061767a0ab04fdb)。通常の提出履歴に前回確認時刻と照会番号を追加した。自動参加中は通常周期ごとに対象を最大1件ずつ照会し、過去版や別の依頼、版付きから版なしへの後退を拒否する。依頼の再送、担当変更、自動発言はしない。Teams側がGitの移送を担当し、Naviにはファイルを渡さない。
