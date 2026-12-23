@@ -323,6 +323,13 @@ try {
       assert.ok(pending.taskId);
       await api('t3Development',request,400);
       const query = {epoch,submissionId:pending.submissionId,action:'status'};
+      await api('t3Development',query);
+      const observed=(await view()).developments[0];
+      assert.ok(observed.observationVersion>0 && observed.observedAt>0);
+      await shutdown(); await boot();
+      assert.equal((await view()).developments[0].taskId,observed.taskId);
+      await tick();
+      assert.ok((await view()).developments[0].observationVersion>observed.observationVersion);
       drop='cancelDevelopment';
       await api('t3Development',{...query,action:'cancel',confirm:true},400);
       assert.equal((await view()).developments[0].state,'cancelling');
@@ -330,6 +337,7 @@ try {
       const cancelled = (await view()).developments[0];
       assert.equal(cancelled.taskId,pending.taskId);
       assert.equal(cancelled.state,'cancelled');
+      assert.ok(cancelled.observationVersion>observed.observationVersion);
       console.log('T3 explicit request, lost submit, restart, same ID retry and cancellation passed.');
     }
     const meetings = (action: string, fields = {}, code = 200) =>

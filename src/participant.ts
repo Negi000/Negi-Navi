@@ -30,6 +30,7 @@ type Status = {
   ownerQuestion?: {agendaId:string;questionId:string};
   meetingInvites?: number;
   developmentVersion?: number;
+  continuityVersion?: number;
   agendaVersion?: number;
   state: State;
   epoch: string;
@@ -86,6 +87,7 @@ export class Participant {
   private pending?: Promise<unknown>;
   private due = 0;
   private failures = 0;
+  private lastPolled = 0;
   constructor(n: Navi, c: Config, transport = fetch) {
     check(
       id(c.agent) && id(c.remote) && /^[\w-]{43}$/.test(c.token),
@@ -320,7 +322,7 @@ export class Participant {
       meetingInvites: s?.meetingInvites,
       developmentVersion: s?.developmentVersion,
       developments: s ? this.n.rows(
-        'SELECT draft,plan,revision,submissionId,taskId,state,phase,expiresAt,progress FROM t3Submissions LEFT JOIN t3Progress USING(submissionId) WHERE binding=? ORDER BY t3Submissions.rowid DESC',
+        'SELECT draft,plan,revision,submissionId,taskId,state,phase,expiresAt,progress,observedAt,observationVersion FROM t3Submissions LEFT JOIN t3Progress USING(submissionId) LEFT JOIN t35Observations USING(submissionId) WHERE binding=? ORDER BY t3Submissions.rowid DESC',
         this.binding) : [],
       agendaVersion: s?.agendaVersion,
       agendas: s
@@ -503,6 +505,26 @@ export class Participant {
           () => !this.stopped && this.mode === 'auto' && this.decide().join,
           (op, fields) => this.call(op, fields),
         );
+      // One read per ordinary participation cycle. Never resubmit an unknown
+      // request, wake a resting participant or start work from this path.
+      if(!a && !this.stopped && s.continuityVersion===1 && s.developmentVersion===1 &&
+          this.status.access==='speak' && this.decide().join) {
+        const next=this.n.row(`SELECT submissionId,t3Submissions.rowid AS position FROM t3Submissions
+          LEFT JOIN t3Progress USING(submissionId) WHERE binding=? AND taskId IS NOT NULL AND
+          (state IN ('pending','planning','cancelling') OR (phase='completed' AND
+          COALESCE(progress,'') NOT IN ('failed','interrupted','accepted','verification-failed')))
+          ORDER BY (t3Submissions.rowid<=?), t3Submissions.rowid LIMIT 1`,this.binding,this.lastPolled);
+        if(next){
+          this.lastPolled=next.position;
+          try {
+            await development(this.n,this.project,this.c.remote,this.binding,
+              {action:'status',submissionId:next.submissionId},(op,fields)=>this.call(op,fields));
+          } catch(e) {
+            if(e instanceof Denied)throw e;
+            this.reason='開発依頼の進捗を確認できません。前回の確認結果を表示します。';
+          }
+        }
+      }
     }
     return this.reason;
   }

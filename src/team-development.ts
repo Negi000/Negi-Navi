@@ -1,9 +1,11 @@
+import { taskObservation } from './work-continuity.ts';
 import { randomUUID } from 'node:crypto';
 import type { Navi } from './core.ts';
 import { check, number } from './domain.ts';
 import { shareCommand } from './sharing.ts';
 
 export const developmentSchema = `
+CREATE TABLE IF NOT EXISTS t35Observations(submissionId TEXT PRIMARY KEY, observationVersion INTEGER NOT NULL, observedAt INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS t3Progress(submissionId TEXT PRIMARY KEY, progress TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS t3Submissions(
  binding TEXT, draft INTEGER, plan INTEGER, revision INTEGER, submissionId TEXT UNIQUE,
@@ -125,22 +127,24 @@ export async function development(
         (row.state === r.state && row.phase === r.phase)),
     '依頼の応答を照合できません。履歴から再照会してください。',
   );
-  n.run(
-    'UPDATE t3Submissions SET taskId=?,state=?,expiresAt=?,phase=? WHERE submissionId=?',
-    r.taskId,
-    r.state,
-    r.expiresAt,
-    r.phase,
-    submissionId,
-  );
-  if (a.action === 'status' && r.phase === 'completed') {
-    if (r.progress) {
-      n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.progress);
-      return 'Teams での実行状況を更新しました。';
+  n.tx(()=>{
+    if(a.action==='status'){
+      const previous=n.row('SELECT observationVersion FROM t35Observations WHERE submissionId=?',submissionId);
+      let observation;
+      try {observation=taskObservation(r.continuity,r.taskId,row.revision,previous?.observationVersion??0);}
+      catch {check(false,'進捗の版を確認できません。再照会してください。');}
+      if(observation)n.run('INSERT OR REPLACE INTO t35Observations VALUES(?,?,?)',
+        submissionId,observation.version,observation.observedAt);
+      if(r.progress)n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.progress);
+      else n.run('DELETE FROM t3Progress WHERE submissionId=?',submissionId);
     }
-    n.run('DELETE FROM t3Progress WHERE submissionId=?',submissionId);
-    return '計画作成が完了しました。実行状況は未確認です。';
-  }
+    n.run(
+      'UPDATE t3Submissions SET taskId=?,state=?,expiresAt=?,phase=? WHERE submissionId=?',
+      r.taskId,r.state,r.expiresAt,r.phase,submissionId,
+    );
+  });
+  if (a.action === 'status' && r.phase === 'completed')
+    return r.progress?'Teams での実行状況を更新しました。':'計画作成が完了しました。実行状況は未確認です。';
   if (r.state === 'pending') return 'Teams が正式依頼を受け付けました。実行は未承認です。';
   if (r.state === 'cancelled') return '正式依頼を取り消しました。';
   if (r.state === 'expired') return '受付期限が切れました。';

@@ -69,3 +69,15 @@ export class WorkProgress {
       text:x ? (this.#sync==='observed'?'確認時点':'前回確認・最新状態は未確認')+' ／ '+phases[x.phase] : '進捗未確認'};
   }
 }
+
+// A full, scoped query result can skip intermediate observations. Unlike a
+// worker delta this is never an assignment, execution token or approval.
+export function taskObservation(raw:unknown, taskId:string, revision:number, previous:number) {
+  if(raw===undefined && !previous)return null; // T1 servers predating T3.5.
+  const x=raw as {schema:string;taskId:string;revision:number;version:number;observedAt:number};
+  if(!x || Object.keys(x).sort().join()!=='observedAt,revision,schema,taskId,version' ||
+     x.schema!=='negi-t3-observation/1'||x.taskId!==taskId||x.revision!==revision||
+     !positive(x.version)||x.version<=previous||!positive(x.observedAt)||x.observedAt>8640000000000000)
+    throw new Error('Unconfirmed T3 observation');
+  return {version:x.version,observedAt:x.observedAt};
+}

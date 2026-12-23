@@ -1056,6 +1056,7 @@ function participantPanel() {
     ${x.developments.map(r => card(`試作案 #${r.plan} ／ 第${r.revision}版　${developmentLabels[r.state]}
     <p>依頼ID　${esc(r.taskId || '未確認')}<br>要求ID　${esc(r.submissionId)}</p>
     ${r.expiresAt ? '<p>受付期限　' + new Date(r.expiresAt).toLocaleString() + '</p>' : ''}
+    ${r.observedAt ? '<p>Teams 確認時点　' + esc(new Date(r.observedAt).toLocaleString()) + ' ／ 記録 #' + Number(r.observationVersion) + '</p>' : ''}
     <p>${r.phase ? planningLabels[r.phase] + ' ／ ' : ''}${r.progress ? '前回照会時　' + executionLabels[r.progress] :
       r.phase === 'completed' ? '実行状況は未確認です。' : '実行には別途承認が必要です。'}</p>
     ${writable && x.developmentVersion === 1 ? btn('依頼を照会','developmentStatus',r.submissionId) +

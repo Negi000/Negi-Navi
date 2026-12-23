@@ -430,4 +430,11 @@ test('formal progress is a scoped observation, never a stop credential or approv
   assert.equal(stored()?.progress,'interrupted');
   await lookup({});
   assert.ok(!stored());
+  const continuity={schema:'negi-t3-observation/1',taskId,revision:2,version:4,observedAt:1234};
+  await lookup({progress:'review',continuity});
+  for(const patch of [{version:3},{version:4},{taskId:'other'},{revision:3},{observedAt:-1},{secret:'private'}])
+    await assert.rejects(lookup({progress:'running',continuity:{...continuity,...patch}}));
+  await assert.rejects(lookup({progress:'running'}));
+  assert.equal(stored()?.progress,'review');
+  assert.equal(n.row('SELECT * FROM t35Observations WHERE submissionId=?','req').observationVersion,4);
 });
