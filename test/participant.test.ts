@@ -437,4 +437,9 @@ test('formal progress is a scoped observation, never a stop credential or approv
   await assert.rejects(lookup({progress:'running'}));
   assert.equal(stored()?.progress,'review');
   assert.equal(n.row('SELECT * FROM t35Observations WHERE submissionId=?','req').observationVersion,4);
+  await assert.rejects(lookup({progress:'running',handoff:'transferred',continuity:{...continuity,version:5}}));
+  await lookup({progress:'check',handoff:'awaiting-receipt',continuity:{...continuity,version:5}});
+  assert.equal(stored()?.progress,'awaiting-receipt');
+  await lookup({progress:'check',handoff:'transferred',continuity:{...continuity,version:6}});
+  assert.equal(stored()?.progress,'transferred');
 });

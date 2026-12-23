@@ -135,7 +135,9 @@ export async function development(
       catch {check(false,'進捗の版を確認できません。再照会してください。');}
       if(observation)n.run('INSERT OR REPLACE INTO t35Observations VALUES(?,?,?)',
         submissionId,observation.version,observation.observedAt);
-      if(r.progress)n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.progress);
+      check(r.handoff===undefined || (observation && r.progress==='check' &&
+        ['awaiting-receipt','transferred'].includes(r.handoff)), '引き継ぎを確認できません。');
+      if(r.progress)n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.handoff??r.progress);
       else n.run('DELETE FROM t3Progress WHERE submissionId=?',submissionId);
     }
     n.run(
