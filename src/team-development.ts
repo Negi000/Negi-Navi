@@ -137,7 +137,9 @@ export async function development(
         submissionId,observation.version,observation.observedAt);
       check(r.handoff===undefined || (observation && r.progress==='check' &&
         ['awaiting-receipt','transferred'].includes(r.handoff)), '引き継ぎを確認できません。');
-      if(r.progress)n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.handoff??r.progress);
+      check(r.transferStage===undefined || (r.handoff===undefined && observation && r.progress==='check' &&
+        ['redirected','reconciling','pending-review'].includes(r.transferStage)), '移行先の進捗を確認できません。');
+      if(r.progress)n.run('INSERT OR REPLACE INTO t3Progress VALUES(?,?)',submissionId,r.transferStage??r.handoff??r.progress);
       else n.run('DELETE FROM t3Progress WHERE submissionId=?',submissionId);
     }
     n.run(

@@ -442,4 +442,9 @@ test('formal progress is a scoped observation, never a stop credential or approv
   assert.equal(stored()?.progress,'awaiting-receipt');
   await lookup({progress:'check',handoff:'transferred',continuity:{...continuity,version:6}});
   assert.equal(stored()?.progress,'transferred');
+  await assert.rejects(lookup({progress:'check',handoff:'transferred',transferStage:'redirected',continuity:{...continuity,version:7}}));
+  for(const [i,stage] of ['redirected','reconciling','pending-review'].entries()){
+    await lookup({progress:'check',transferStage:stage,continuity:{...continuity,version:7+i}});
+    assert.equal(stored()?.progress,stage);
+  }
 });
