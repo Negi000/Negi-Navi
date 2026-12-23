@@ -2,6 +2,8 @@
 
 設計決定 01 に対応する共同作業基盤の計画。T1〜T4 はこの計画の識別子で、Teamsのリリース番号とは独立。設計時点の計画。Teams側の docs/negi/ROADMAP.md に実装の進捗を記録する。実装済みの機能は再利用し、確認した版と試験結果を残す。
 
+[T3.5の最新仕様](https://github.com/Negi000/Negi-Teams/blob/feat/negi-chat-space/docs/negi/T3.5.md) ／ [Naviの受信計画](../../ROADMAP.md)。担当交代と競合判断はTeamsに集約する。以下は設計時点の参照用。
+
 **担当範囲**　参加者の管理、共通通信、会議、実行権限、費用、共有タスクと検証記録。個人の会話・記憶・人格、参加判断、本人への通知タイミングは参加者に委ねる。特定のNaviインスタンスを必須の中継点にしない。
 
 [Teamsの作業指針](TEAMS-GUIDE.md) ／ [全体設計](../../ARCHITECTURE.md)
