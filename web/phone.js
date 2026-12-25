@@ -319,6 +319,16 @@ async function view(data = {}) {
   }
   showProgress(v);
 }
+const progressAdvice = {
+  'awaiting-receipt': '元の端末では再開しないでください。引き継ぎ先で受領を確認してください。',
+  transferred: 'Teamsで次の工程と、再開に必要な承認を確認してください。',
+  redirected: 'Teamsで新しい引き継ぎ先を確認してください。',
+  reconciling: '照合が終わるまで、依頼の再送や工程の再実行は控えてください。',
+  'pending-review': 'Teamsで固定検証の結果と変更内容を確認してから、受け入れを判断してください。',
+  'verification-failed': 'Teamsで検証記録を開き、不合格になった項目を確認してください。',
+  accepted: 'GitHubへの送信状況はTeamsで別途確認してください。',
+};
+
 function showProgress(v) {
   const expanded = new Set([...$('tasks').querySelectorAll('details[open]')].map((el) => el.dataset.task));
   $('formal').hidden = !v.developments?.length;
@@ -327,7 +337,18 @@ function showProgress(v) {
     const status = r.progress ? executionLabels[r.progress] :
       r.phase ? planningLabels[r.phase] : developmentLabels[r.state];
     const time = r.observedAt ? new Date(r.observedAt).toLocaleString('ja-JP') : '確認日時不明';
-    line('developments', '試作案 #' + r.plan + ' 第' + r.revision + '版　' + (status || 'Teamsで要確認') + '（' + time + '）');
+    const item = document.createElement('article');
+    const title = document.createElement('strong');
+    title.textContent = '試作案 #' + r.plan + ' 第' + r.revision + '版';
+    const stamp = document.createElement('small');
+    stamp.textContent = r.observedAt ? 'Teams確認時点　' + time : time;
+    item.append(title, document.createElement('br'), stamp, document.createElement('br'), status || 'Teamsで要確認');
+    if (Object.hasOwn(progressAdvice, r.progress)) {
+      const advice = document.createElement('p');
+      advice.textContent = progressAdvice[r.progress];
+      item.append(advice);
+    }
+    $('developments').append(item);
   }
   $('tasks').replaceChildren();
   $('refresh').textContent = '更新';
