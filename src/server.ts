@@ -23,6 +23,7 @@ import { check, InputError, str, number } from './domain.ts';
 const files = new Map([
   ['/', 'index.html'],
   ['/vendor/qrcode.js', 'vendor/qrcode.js'],
+  ['/development-labels.js', 'development-labels.js'],
   ['/app.js', 'app.js'],
   ['/team-meeting.js', 'team-meeting.js'],
   ['/team-space.js', 'team-space.js'],
@@ -36,6 +37,7 @@ export function serve(
   phone?: Phone,
   participant?: Participant,
 ) {
+  if (phone) phone.participant = participant;
   const busy = new Set<string>();
   const previews = new Map<string, { token: string; digest: string; expires: number; share: boolean }>();
   return createServer(async (req, res) => {

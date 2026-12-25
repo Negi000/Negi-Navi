@@ -296,6 +296,19 @@ export class Participant {
       return;
     return { questionId: q.questionId, agendaId: q.agendaId };
   }
+  phoneDevelopments(project: string) {
+    const s = this.status;
+    if (project !== this.project || this.stopped || !s || !['active', 'away'].includes(s.state) ||
+        s.access !== 'speak' || s.expiresAt <= this.n.now() || s.developmentVersion !== 1) return [];
+    return this.n.rows(
+      `SELECT plan, revision, state, phase, progress, observedAt
+       FROM t3Submissions LEFT JOIN t3Progress USING(submissionId)
+       LEFT JOIN t35Observations USING(submissionId)
+       WHERE binding=? ORDER BY t3Submissions.rowid DESC LIMIT 10`,
+      this.binding,
+    );
+  }
+
   view() {
     const s = this.status;
     const items =

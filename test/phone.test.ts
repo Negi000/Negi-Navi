@@ -199,3 +199,36 @@ test('a personal aside during a proposal stays local and out of either draft', a
   );
   assert.equal(n.taskList(p).length, 0);
 });
+
+test('phone reads only saved formal progress for its current project and grant', async (t) => {
+  const { Participant } = await import('../src/participant.ts');
+  const { createHash } = await import('node:crypto');
+  const { n, phone, run, token, advance } = setup(t);
+  const binding = createHash('sha256').update(JSON.stringify([p,'walk','navi',8790,'grant'])).digest('hex');
+  let calls = 0;
+  const participant = new Participant(n, {project:p,remote:'walk',agent:'navi',port:8790,token:'a'.repeat(43)},
+    async (_, init) => {
+      calls++;
+      const {op, requestId} = JSON.parse(String(init?.body));
+      return Response.json({version:1,op,requestId,project:'walk',agent:'navi',epoch:'grant',state:'away',
+        access:'speak',cursor:0,expiresAt:n.now()+60000,developmentVersion:1});
+    });
+  phone.participant = participant;
+  for (const b of [binding, 'old']) {
+    n.run("INSERT INTO t3Submissions VALUES(?,1,7,2,?,?,'closed',100,'completed',NULL)", b,b,'private-id');
+    n.run("INSERT INTO t3Progress VALUES(?,'pending-review')",b);
+    n.run("INSERT INTO t35Observations VALUES(?,1,1000)",b);
+  }
+  assert.deepEqual(phone.progressView(token).developments, []);
+  await participant.tick();
+  const before = calls;
+  const expected = [{plan:7,revision:2,state:'closed',phase:'completed',progress:'pending-review',observedAt:1000}];
+  assert.deepEqual(JSON.parse(JSON.stringify((await run('view') as any).developments)), expected);
+  assert.deepEqual(participant.phoneDevelopments('別案件'), []);
+  assert.throws(() => phone.progressView('invalid'));
+  n.run("UPDATE t3Progress SET progress='accepted' WHERE submissionId=?",binding);
+  assert.equal(phone.progressView(token).developments[0].progress,'accepted');
+  advance(2);
+  assert.deepEqual(phone.progressView(token).developments, []);
+  assert.equal(calls, before);
+});

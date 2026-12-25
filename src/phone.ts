@@ -79,6 +79,7 @@ export class Phone {
   origin: string;
   target?: string;
   progress?: Progress;
+  participant?: Pick<import('./participant.ts').Participant, 'phoneDevelopments'>;
   request: typeof fetch;
   readonly teamsPort: number;
   private code?: { digest: string; until: number };
@@ -172,6 +173,7 @@ export class Phone {
       p = this.project;
     return {
       monitor: this.progress?.health,
+      developments: this.participant?.phoneDevelopments(p) ?? [],
       tasks: n
         .taskList(p)
         .filter((t) => t.delivery)
@@ -217,6 +219,7 @@ export class Phone {
     const version = revision();
     const context = hash(JSON.stringify([s, history]));
     if (a.op === 'view') {
+      const progress = this.progressView(token);
       const questions = interests(n, p),
         { dreams, values } = wishView(n, p),
         focusWish = notice && dreams.find((w) => w.event === notice.id);
@@ -264,8 +267,9 @@ export class Phone {
                 : '提案を開けません。話題を選び直してください。'
               : (notice?.body ?? 'この通知は終了しました。')
             : '',
-        monitor: this.progress?.health,
-        tasks: this.progressView(token).tasks,
+        monitor: progress.monitor,
+        tasks: progress.tasks,
+        developments: progress.developments,
       };
     }
     if (a.op === 'logout') return { message: this.remove() };
@@ -688,6 +692,7 @@ export class Phone {
 export function phoneServer(phone: Phone) {
   const assets = new Map([
     ['/', 'phone.html'],
+    ['/development-labels.js', 'development-labels.js'],
     ['/phone.js', 'phone.js'],
     ['/phone.css', 'phone.css'],
   ]);

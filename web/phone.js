@@ -1,3 +1,4 @@
+import { developmentLabels, planningLabels, executionLabels } from './development-labels.js';
 const $ = (id) => document.getElementById(id),
   dialog = document.querySelector('dialog');
 let wish;
@@ -320,9 +321,17 @@ async function view(data = {}) {
 }
 function showProgress(v) {
   const expanded = new Set([...$('tasks').querySelectorAll('details[open]')].map((el) => el.dataset.task));
+  $('formal').hidden = !v.developments?.length;
+  $('developments').replaceChildren();
+  for (const r of v.developments ?? []) {
+    const status = r.progress ? executionLabels[r.progress] :
+      r.phase ? planningLabels[r.phase] : developmentLabels[r.state];
+    const time = r.observedAt ? new Date(r.observedAt).toLocaleString('ja-JP') : '確認日時不明';
+    line('developments', '試作案 #' + r.plan + ' 第' + r.revision + '版　' + (status || 'Teamsで要確認') + '（' + time + '）');
+  }
   $('tasks').replaceChildren();
   $('refresh').textContent = '更新';
-  $('monitor').textContent = v.monitor ? '進捗ログ　' + v.monitor : '進捗追跡はオフです';
+  $('monitor').textContent = v.monitor ? '進捗ログ　' + v.monitor : 'チャットの進捗追跡はオフです';
   if (v.focusTask || v.tasks.some((t) => t.canReply)) $('progress').open = true;
   for (const t of v.tasks) {
     const item = document.createElement('details');
@@ -504,14 +513,15 @@ $('refresh').onclick = () => act(() => view());
 // Only update the task list while the room is visible. Keep the conversation and draft intact.
 let polling = false;
 setInterval(async () => {
-  if (polling || !state?.monitor || busy || document.hidden || dialog.open || $('room').hidden) return;
+  if (polling || !state || (!state.monitor && !state.developments?.length) || busy || document.hidden || dialog.open || $('room').hidden) return;
   const old = state;
   polling = true;
   try {
     const next = await api('progress');
     if (busy || state !== old || dialog.open || document.hidden) return;
-    if (JSON.stringify(next.tasks) !== JSON.stringify(state.tasks) || next.monitor !== state.monitor) {
-      $('progress').open = true;
+    const chatChanged = JSON.stringify(next.tasks) !== JSON.stringify(state.tasks) || next.monitor !== state.monitor;
+    if (chatChanged || JSON.stringify(next.developments) !== JSON.stringify(state.developments)) {
+      if (chatChanged) $('progress').open = true;
       const updated = next.tasks.find(
         (t) => t.reports[0] && t.reports[0].id !== state.tasks.find((old) => old.id === t.id)?.reports[0]?.id,
       );
