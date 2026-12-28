@@ -6,6 +6,16 @@
 
 ## 現在地
 
+**Phase 2の優先作業は[設計決定06](ARCHITECTURE.md)に沿った日常機能の独立性。** NaviはNode.js・TypeScriptと専用SQLiteを継続。Teamsの起動・認証待ちを本人との会話に持ち込まない。人格や記憶の再調整、共有台帳の複製、Rustへの全面移植は行わない。
+
+1. **Naviで先行**　Teams停止・準備中・接続失敗を模擬し、個人会話と下書きを継続でき、スマホには最後の確認時刻と未同期を表示できるか確認する。通信断を進捗の消失や成功として扱わない。
+2. **Teamsに依存**　受付と実行の分離後、再接続で同じ依頼IDの差分を取得する。受付済みと実行可能を区別し、二重送信・重複通知がなく、休息中は本人への声かけを保留できることを確認する。権限失効時は共有情報を非表示にする。
+3. **両実機**　Windowsを止めた状態でPi上の個人会話と共同作業を確認。Teams再起動、Navi休止、復帰を個別に試し、個人DBとCLI認証が端末間の成果に混ざらないことを確認する。
+
+確認したコードは Teams `9d84451b5005170a7935318a2cce3a47e5e0ced3` とNavi `9d8cac7d928bb8b9fba50c0946444c61010d9c3c`。Node 24.22.3のクラウドでTeamsから `npm run test:series -- ../Negi-Navi` に合格（参加者40件、会議、引用、再起動時の配送と応答消失を含む）。現行契約の確認であり、分離後の起動、Pi常駐、Rustの性能は未検証。
+
+### これまでの実装と依存先
+
 **スマホの正式依頼表示**　Teams `2fe5aed347f223d4f2a8eef5c918ef2c8b575788`、Navi `57d9a7ce51c85d3e6e6b72c09d8ff22ec165d5d2`。Naviの保存済み進捗を最大10件表示。通信仕様の変更なし。Navi型検査・333件、Teamsの `npm run test:series -- ../Negi-Navi`（参加者38件を含む）に合格。幅390pxのChromiumで模擬記録の表示を確認。実スマホでの確認、常用環境への導入は未実施。 Teamsでは bf84d45c の試験用ブランチ送信まで確認済み。初回回収は手動復旧を要した。今回のNavi変更はCloudで直接実装した。
 
 [相棒としての判断基準](DESIGN.md) ／ [過去の実装・検証記録](DEVELOPMENT-HISTORY.md)
@@ -37,7 +47,7 @@
 
 **スマホの対応案内**　Navi `da71b050a86e067ce44d4bceca294222f0f3d906`、Teams `2542ad2c87be9138a28cc3291006d53397e32512`。CloudでTeamsの隔離と差分照合を使い、スマホ画面に7状態の対応案内を追加。構文、Chromium幅390pxで通常実行を含む8状態、更新時の消去、関連12件、シリーズ接続試験に合格。実スマホ・常用Teams経由の正式登録は未確認。送信や実行の権限に変更なし。
 
-**次の一手**　[Teams側の登録先](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/ROADMAP.md#現在地)とNaviの提出先を一致させる。今回の変更は再依頼しない。T4の独立レビューと本人の採否は未接続。
+**従来の登録作業（再依頼しない）**　[Teams側の登録先](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/ROADMAP.md#現在地)とNaviの提出先は実行時に照合する。T4の独立レビューと本人の採否は未接続。
 
 **別に追う課題**　実際のMuse・Dotsとの協議、Android実配信、Pi同居は未確認。Teamsの実履歴引用は確認専用。訂正の明示的な紐付け・失効通知はTeams側と調整する。PCの拡張履歴は過去30日の文字列照合で、話題を挟んだ訂正や長い会話の取りこぼしは残る。[モデル比較](OPENAI-VALIDATION.md)と[履歴設計](CONTEXT-DESIGN.md)は具体的な失敗の再現や本人の依頼に応じて再開する。
 

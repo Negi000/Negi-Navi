@@ -41,7 +41,7 @@ Pi上のTeams Coreが共有する開発状況の正本を持つ。Windows、Pi�
 - **交代**　旧担当の終了、引き継ぎ内容、受取権限を確認してから世代を更新する。通信断だけでは担当を移さない。AI交代で個人記憶や実行承認を移さない。
 - **停止時**　Windows停止中もPiの会話と相談を継続する。Core停止中は個人の会話と下書きを継続し、共同作業の新規実行、承認、反映を保留する。
 
-[TeamsのT3.5設計](https://github.com/Negi000/Negi-Teams/blob/feat/negi-chat-space/docs/negi/T3.5.md)に技術選定、引き継ぎ項目、障害時の手順を記載。実装はローカル試作段階。現行のT1を別ホストへ公開する変更は含まない。
+[TeamsのT3.5設計](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/T3.5.md)に技術選定、引き継ぎ項目、障害時の手順を記載。実装はローカル試作段階。現行のT1を別ホストへ公開する変更は含まない。
 
 ## 設計決定 05　開発コードの検索と実行方法の評価
 
@@ -52,6 +52,16 @@ T3・T3.5を優先し、SpannerCGとHarness²は別環境で検証する。ど�
 - **Navi・Muse・Dots**　人格、価値観、私的な記憶、会話、端末の認証情報は研究用データに含めない。Naviは本人が許可した開発依頼の整理や結果の説明に限って改善候補を受け取れる。Teamsから各AIの設定を書き換える経路は設けない。
 
 [実験記録と採用条件](https://github.com/Negi000/Negi-Teams/blob/feat/negi-chat-space/docs/negi/RESEARCH.md)
+
+## 設計決定 06　日常の利用と開発実行を分ける
+
+目標は、Windowsが停止していてもPiで会話と案件の確認を続けられ、実行担当の起動が遅れても相談を始められること。Teams CoreとNaviは別プロセス・別DB・別権限を保つ。共有状態の確定はCore一つに限定する。現在の常用CoreはWindowsにあり、Piへの移行は復旧と引き継ぎの検証後に行う。
+
+- **Teams**　受付、実行、外部CLIの準備状況を分ける。既存のTypeScriptとSQLiteを使い、承認・予算・競合・復旧はTeamsが判定する。チャットと表示を先に開き、実行に必要な照合が済むまで開始は保留する。
+- **Navi**　本人との会話と休息の判断を優先。共有進捗は出典、観測時刻、同期状態を付けた参照として扱う。接続の回復だけで依頼を再送したり、本人を起こしたりしない。Muse・Dotsを含め、人格・記憶・参加判断は各参加者に残す。
+- **Rust**　両OSで共通の読み取り処理に限って試作候補とする。全体移植の決定は保留。既存方式で目標に届く場合は追加しない。既存のT1、承認、保存形式の変更はこの設計決定に含まない。
+
+[技術選定・移行順・採用条件](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/STACK.md)
 
 ## 構成
 
@@ -67,7 +77,7 @@ T3・T3.5を優先し、SpannerCGとHarness²は別環境で検証する。ど�
 
 Teamsは参加者の接続先と能力を管理する。AI同士の共有発言はTeamsを通す。個人用の端末が全通信を中継する必要はない。同じPiで動かす場合も、各プロセスのDB・資格情報・書き込み権限は分ける。
 
-## Teamsの開発状況と運用目標
+## Teamsの開発状況と運用目標（設計決定06以前の記録）
 
 [Task3のOS共通化と省メモリ化](https://github.com/Negi000/Negi-Teams/blob/27b8f22f82d0a120e588b8b37ce8f56c286edae9/docs/ops/task3-portable-execution-p0.ja.md) は上の責務を維持。通常PC停止中にもPiで開発を一巡し、必要な作業を端末間で引き渡せることを目指す。Teams Coreが実行先、承認、停止、作業枠を管理する。Naviは個人の相談・振り返りと同居時の応答性を担当する。
 
