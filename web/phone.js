@@ -2,6 +2,10 @@ import { developmentLabels, planningLabels, executionLabels } from './developmen
 const $ = (id) => document.getElementById(id),
   dialog = document.querySelector('dialog');
 let wish;
+let progressGeneration = 0;
+let progressWarning;
+let progressWarningBadge;
+document.addEventListener('visibilitychange', () => progressGeneration++);
 let reply = 0,
   question = '',
   event = 0,
@@ -15,6 +19,7 @@ async function api(op, data = {}) {
     body: JSON.stringify({ op, event, ...data }),
   });
   if (response.status === 401) {
+    setProgressWarning(false);
     dialog.close();
     $('room').hidden = true;
     $('logout').hidden = true;
@@ -25,6 +30,7 @@ async function api(op, data = {}) {
 }
 async function act(fn) {
   if (busy) return;
+  progressGeneration++;
   busy = true;
   document.querySelectorAll('button,select,textarea').forEach((el) => (el.disabled = true));
   $('status').textContent = '確認中…';
@@ -120,6 +126,7 @@ function sourceNote(parent, r) {
   }
 }
 async function view(data = {}) {
+  progressGeneration++;
   const v = await api('view', data);
   if (state?.id !== v.id) {
     $('condition').value = '';
@@ -326,10 +333,33 @@ const progressAdvice = {
   reconciling: '照合が終わるまで、依頼の再送や工程の再実行は控えてください。',
   'pending-review': 'Teamsで固定検証の結果と変更内容を確認してから、受け入れを判断してください。',
   'verification-failed': 'Teamsで検証記録を開き、不合格になった項目を確認してください。',
-  accepted: 'GitHubへの送信状況はTeamsで別途確認してください。',
+  accepted: '受け入れ済みです。GitHubへの送信完了とは別です。送信状況はTeamsで別途確認してください。',
 };
 
+function setProgressWarning(failed) {
+  if (!progressWarningBadge && failed) {
+    progressWarningBadge = document.createElement('span');
+    $('progress').querySelector('summary').append(progressWarningBadge);
+  }
+  if (progressWarningBadge) {
+    progressWarningBadge.hidden = !failed;
+    progressWarningBadge.textContent = failed ? ' · 更新失敗' : '';
+  }
+  if (!progressWarning && failed) {
+    progressWarning = document.createElement('p');
+    progressWarning.setAttribute('role', 'status');
+    $('developments').before(progressWarning);
+  }
+  if (progressWarning) {
+    progressWarning.hidden = !failed;
+    progressWarning.textContent = failed
+      ? 'Naviから正式依頼の進捗を取得できませんでした。表示中の進捗とTeams確認時点は前回取得した記録です。「更新」で再確認できます。Teamsとの接続状態はこの結果だけでは判断できません。'
+      : '';
+  }
+}
+
 function showProgress(v) {
+  setProgressWarning(false);
   const expanded = new Set([...$('tasks').querySelectorAll('details[open]')].map((el) => el.dataset.task));
   $('formal').hidden = !v.developments?.length;
   $('developments').replaceChildren();
@@ -530,16 +560,33 @@ $('chips').onclick = (e) => {
   if (e.target.tagName === 'BUTTON') talk(e.target.textContent);
 };
 $('draft').onclick = () => act(draft);
-$('refresh').onclick = () => act(() => view());
+$('refresh').onclick = () =>
+  act(async () => {
+    const old = state;
+    const pending = view();
+    const generation = progressGeneration;
+    try {
+      await pending;
+    } catch (err) {
+      if (generation === progressGeneration && state === old &&
+        old?.developments?.length && !$('room').hidden &&
+        !$('formal').hidden && !dialog.open) setProgressWarning(true);
+      throw err;
+    }
+  });
 // Only update the task list while the room is visible. Keep the conversation and draft intact.
 let polling = false;
 setInterval(async () => {
   if (polling || !state || (!state.monitor && !state.developments?.length) || busy || document.hidden || dialog.open || $('room').hidden) return;
   const old = state;
+  const generation = progressGeneration;
+  const isCurrent = () => generation === progressGeneration && !busy && state === old &&
+    !dialog.open && !document.hidden && !$('room').hidden;
   polling = true;
   try {
     const next = await api('progress');
-    if (busy || state !== old || dialog.open || document.hidden) return;
+    if (!isCurrent()) return;
+    setProgressWarning(false);
     const chatChanged = JSON.stringify(next.tasks) !== JSON.stringify(state.tasks) || next.monitor !== state.monitor;
     if (chatChanged || JSON.stringify(next.developments) !== JSON.stringify(state.developments)) {
       if (chatChanged) $('progress').open = true;
@@ -555,7 +602,7 @@ setInterval(async () => {
       }
     }
   } catch {
-    /* the next foreground operation shows connection errors */
+    if (isCurrent() && state.developments?.length) setProgressWarning(true);
   } finally {
     polling = false;
   }
@@ -566,6 +613,7 @@ $('engine').onchange = () => {
 };
 $('topic').onchange = () =>
   act(async () => {
+    setProgressWarning(false);
     try {
       await view({ event: Number($('topic').value) });
       $('msg').value = '';
@@ -580,10 +628,12 @@ $('logout').onclick = () => {
   if (confirm('会話接続を解除しますか？'))
     act(async () => {
       await api('logout');
+      setProgressWarning(false);
       location.replace('/');
     });
 };
 function open() {
+  setProgressWarning(false);
   $('engine').value = 'local';
   $('shareDiary').checked = false;
   const hash = new URLSearchParams(location.hash.slice(1));
