@@ -14,9 +14,11 @@
 
 **スマホ進捗欄の配布完了**　Windowsの常用Teamsで依頼 `e9d29062` を開き、[送信内容を確認](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/T3.md#端末とgithubの履歴が違うとき)した。3件の変更（`fa5090e` → `92127df` → `eba402f`）を `web/phone.js` だけの1コミットにまとめ、画面から専用ブランチへ送信した。開発ブランチに[マージした版](https://github.com/Negi000/Negi-Navi/commit/e8e30db780220c1019b32ce505dc824591b10437)をWindowsの常用Naviに配布した。再送は不要。
 
-**検証結果と残る確認**　Teams `68beaff63ec9cad9fdc0cbde3f8b47248bf4aec8` とNavi `e8e30db780220c1019b32ce505dc824591b10437` でシリーズ連携に合格。Naviの型検査と333件のテスト、配布前のバックアップ、起動後のDBの整合性とTeamsへの接続を確認した。WindowsのEdgeで配布済みコードと一時DBを使い、幅320・390・430pxで閉じた見出しの更新失敗表示、前回の進捗と下書きの保持、復旧時の警告解除を確認した。常用環境のスマホ向け配信は未設定。次に[スマホからの接続](PHONE.md)を設定する際は、本人の端末で表示と再接続を確認する。
+**検証結果と残る確認**　Teams `68beaff63ec9cad9fdc0cbde3f8b47248bf4aec8` とNavi `e8e30db780220c1019b32ce505dc824591b10437` でシリーズ連携に合格。Naviの型検査と333件のテスト、配布前のバックアップ、起動後のDBの整合性とTeamsへの接続を確認した。WindowsのEdgeで配布済みコードと一時DBを使い、幅320・390・430pxで閉じた見出しの更新失敗表示、前回の進捗と下書きの保持、復旧時の警告解除を確認した。この時点ではスマホ向けの配信は未設定。
 
-**スマホからの直接接続**　Navi `b59a31f560be405d14fb8bf48f2575e24c0bb1b9` とTeams `68beaff63ec9cad9fdc0cbde3f8b47248bf4aec8` で型検査、Naviの333件、シリーズ連携に合格。標準以外のHTTPSポートではCookieだけで会話にアクセスできないようにした。Chromiumと一時DBで標準ポートと9472番の各3画面幅を確認。次は[Windowsの接続設定](PHONE.md#windowsの接続設定)と本人のスマホでの初回接続を確認する。QRと接続情報は本人の端末に留める。
+**スマホからの直接接続**　Navi `b59a31f560be405d14fb8bf48f2575e24c0bb1b9` とTeams `68beaff63ec9cad9fdc0cbde3f8b47248bf4aec8` で型検査、Naviの333件、シリーズ連携に合格。標準以外のHTTPSポートではCookieだけで会話にアクセスできないようにした。Chromiumと一時DBで標準ポートと9472番の各3画面幅を確認。
+
+**Windowsでの接続確認**　常用Naviを `0c7a002` に更新し、Tailscale内で相談室だけを配信した。Windowsのスマホ用テストとDBの整合性、Teamsとの再接続を確認。別端末からHTTPSで配信ファイル4件の一致と、管理操作の拒否（403）、未認証の会話の拒否（401）を確認。幅390pxのChromiumで初回と再読み込み後に会話用QRの案内が表示された。残る確認は[本人のスマホでのペアリングと再読み込み](PHONE.md#windowsのnaviにスマホから接続する)。QRと接続情報は本人の端末に留める。
 
 **性能の扱い**　NaviはNode.js・TypeScriptと専用SQLiteを継続する。速度だけを測る実機試験は後回しにし、機能更新に合わせて実際の待ち時間を確認する。会話や開発を妨げる遅延はその場で扱う。RustはCPU処理が原因と分かり、部分的な置き換えの効果を実測できた場合に限り採用を検討する。
 
