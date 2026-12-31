@@ -2,13 +2,15 @@
 
 設計決定 01 に対応する共同作業基盤の計画。T1〜T4 はこの計画の識別子で、Teamsのリリース番号とは独立。設計時点の計画。Teams側の docs/negi/ROADMAP.md に実装の進捗を記録する。実装済みの機能は再利用し、確認した版と試験結果を残す。
 
-[現在の開発順](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/ROADMAP.md) ／ [技術選定](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/STACK.md) ／ [T3.5の最新仕様](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/T3.5.md) ／ [Naviの受信計画](../../ROADMAP.md)。担当交代と競合判断はTeamsに集約する。以下は設計時点の参照用。
+[現在の開発順](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/ROADMAP.md) ／ [技術選定](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/STACK.md) ／ [T3.5の最新仕様](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/T3.5.md) ／ [Naviの受信計画](../../ROADMAP.md)。
+
+**現在の連携目標（T3・T3.5）**　Teamsの画面で依頼の作成からGitHubの専用ブランチへのプッシュまで進められるようにする。担当交代、競合の解消、承認、検証、送信先の確認はTeamsで行う。Naviは本人の下書きと進捗説明を担当し、実行権限やGitの認証情報を持たない。
 
 **担当範囲**　参加者の管理、共通通信、会議、実行権限、費用、共有タスクと検証記録。個人の会話・記憶・人格、参加判断、本人への通知タイミングは参加者に委ねる。特定のNaviインスタンスを必須の中継点にしない。
 
 [Teamsの作業指針](TEAMS-GUIDE.md) ／ [全体設計](../../ARCHITECTURE.md)
 
-[Teams側の進捗と接続試験](https://github.com/Negi000/Negi-Teams/blob/2ea72f7cf55706a84d2c2d0e58acbb5b0fb803ae/docs/negi/ROADMAP.md) を優先する。T1はNavi v0.29と接続済み。設計決定 02 で T2 の前に T1.5 を追加。下記は初期計画の記録。
+[Teams側の進捗と接続試験](https://github.com/Negi000/Negi-Teams/blob/2ea72f7cf55706a84d2c2d0e58acbb5b0fb803ae/docs/negi/ROADMAP.md) は当時の記録。T1はNavi v0.29と接続済み。設計決定 02 で T2 の前に T1.5 を追加。下記は初期計画の記録。
 
 ## T1　独立した参加者の接続
 
