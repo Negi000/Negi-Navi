@@ -16,6 +16,8 @@
 
 **性能の扱い**　NaviはNode.js・TypeScriptと専用SQLiteを継続する。速度だけを測る実機試験は後回しにし、機能更新に合わせて実際の待ち時間を確認する。会話や開発を妨げる遅延はその場で扱う。RustはCPU処理が原因と分かり、部分的な置き換えの効果を実測できた場合に限り採用を検討する。
 
+**Teamsの依頼画面との連携確認**　Teams `797e5d61673dffa4a70cf51855242ff053ed92fa` とNavi `291968a79a432754c567159f3cef2311019003a2` で `npm run test:series -- ../Negi-Navi` に合格。参加者40件、Navi停止中の会議、再接続、旧クライアントを確認した。今回はNaviの設計・計画のみ更新。通信仕様は変わらず、[Teamsの新しい送信手順](https://github.com/Negi000/Negi-Teams/blob/feat/t3-offline-request/docs/negi/T3.md#teamsの画面で依頼からプッシュまで進める)でWindowsの既存成果を送る作業は残っている。
+
 ### これまでの実装と依存先
 
 **設計決定06時点の確認**　Teams `9d84451b5005170a7935318a2cce3a47e5e0ced3` とNavi `9d8cac7d928bb8b9fba50c0946444c61010d9c3c`。Node 24.22.3のクラウドでTeamsから `npm run test:series -- ../Negi-Navi` に合格（参加者40件、会議、引用、再起動時の配送と応答消失を含む）。当時の確認範囲に分離後の起動、Pi常駐、Rustの性能は含まない。
