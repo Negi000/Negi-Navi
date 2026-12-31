@@ -146,3 +146,30 @@ h2 {
 #to {
   overflow-wrap: anywhere;
 }
+#hint, #autoShare small {
+  display: block;
+  margin-top: 5px;
+}
+#autoShare {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+  margin-top: 12px;
+  border-radius: 12px;
+  padding: 12px;
+  background: #e8f2ea;
+  color: #153931;
+  font-size: 15px;
+}
+#shareDiary {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+  accent-color: #106852;
+}
+#route {
+  font-size: 14px;
+  margin: 10px 0 0;
+  color: #0b7058;
+}

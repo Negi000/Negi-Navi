@@ -9,6 +9,7 @@ import { runCycle } from './agenda.ts';
 import { decisionsAPI } from './thinking.ts';
 import { Progress } from './progress.ts';
 import { Phone, phoneServer } from './phone.ts';
+import { phoneOpenAI } from './phone-openai.ts';
 import { Mobile, relay } from './mobile.ts';
 import { refreshGit } from './sparks.ts';
 import { pairActivity, receiveActivity } from './activity.ts';
@@ -263,6 +264,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         Number(process.env.NAVI_TEAMS_PORT ?? 8787),
       )
     : undefined;
+  if (phone) phone.openAI = phoneOpenAI(process.env);
   if (phone && process.env.NAVI_TEAMS_CHAT_LOG) {
     phone.progress = new Progress(
       core,

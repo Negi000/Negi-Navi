@@ -1,10 +1,13 @@
 // The provider writes a single reply. Core alone selects context, memory writes and actions.
 import { conversationContext, contextGuide } from './conversation-context.ts';
 import type { Navi, Provider } from './core.ts';
-import { check, type Profile } from './domain.ts';
+import { check, InputError, type Profile } from './domain.ts';
 import { safeExcerpt, voiceGuide } from './ideas.ts';
 import { axes } from './learning.ts';
 import { sortTogether, approaches } from './companion.ts';
+
+// Only fixed, user-facing errors may reach the handset. Never relay provider bodies.
+export class DialogueError extends InputError {}
 
 const day = 86400000;
 export const dialogueDefaults = { daily: 12, monthly: 120 };
@@ -253,7 +256,7 @@ export async function compose(
       hinted,
       archive: hinted || !!stage || !!style || !!episode || !!memories.length || !learning || quiet,
     };
-  } catch {
-    return { reason: 'API応答を取得できず端末内で応答' };
+  } catch (error) {
+    return { reason: error instanceof DialogueError ? error.message : 'API応答を取得できず端末内で応答' };
   }
 }

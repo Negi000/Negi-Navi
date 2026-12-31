@@ -32,7 +32,13 @@
             <option value="local">ローカル</option></select
           ><button type="button" id="draft">依頼文を作る</button><button class="primary">話す</button>
         </div>
-        <label id="autoShare" hidden><input type="checkbox" id="shareDiary" /> 関連記憶2件・日誌1件・ナビの希望1件までと学んだ接し方も送る</label>
+        <p id="route" role="status" hidden></p>
+        <label id="autoShare" hidden>
+          <input type="checkbox" id="shareDiary" />
+          <span>会話に関連する記憶も使う
+            <small>毎回、関連する記憶2件・日誌1件・ナビの希望1件までと、学んだ接し方を追加で送ります。</small>
+          </span>
+        </label>
         <small id="hint"></small>
       </form>
       <details id="opinion" hidden>

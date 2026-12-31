@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import type { Navi } from './core.ts';
+import type { PhoneOpenAI } from './phone-openai.ts';
 import { check, InputError, str, number } from './domain.ts';
 import { privateTurn } from './learning.ts';
 import { sparkView } from './sparks.ts';
@@ -79,6 +80,7 @@ export class Phone {
   origin: string;
   target?: string;
   progress?: Progress;
+  openAI?: PhoneOpenAI;
   participant?: Pick<import('./participant.ts').Participant, 'phoneDevelopments'>;
   request: typeof fetch;
   readonly teamsPort: number;
@@ -242,6 +244,10 @@ export class Phone {
         target: this.target,
         gemini: !!n.gemini,
         api: !!n.provider,
+        openAIChat: this.openAI
+          ? { ready: this.openAI.ready(), model: this.openAI.model }
+          : { ready: !!n.provider },
+        learning: n.learning(p),
         dialogue: dialogueUsage(n),
         ideas: ideas.map((v) => ({ id: v.id, title: (v.prepared ? '準備のみ　' : '') + v.title })),
         id,
@@ -446,6 +452,8 @@ export class Phone {
     }
     if (a.auto === true) {
       check(!id && !draft && (a.engine === 'api' || a.engine === 'gemini'), 'おまかせは通常の会話専用です。');
+      const chat = a.engine === 'api' ? this.openAI : undefined;
+      check(!chat || chat.ready(), 'NaviでOpenAIの設定を確認し、画面を更新してください。');
       this.ticket = undefined;
       if (requestDraft.test(user))
         return { answer: '開発依頼は通常モードで作れます。おまかせの会話は下書きに入りません。' };
@@ -453,13 +461,14 @@ export class Phone {
       try {
         const r = await n.chat(p, user, true, a.shareDiary === true, a.engine === 'gemini', {
           phoneAuth: () => this.auth(token),
+          phoneProvider: chat?.provider,
         });
         if (r.id)
           n.run(
             "UPDATE turns SET mode=CASE mode WHEN 'reflection' THEN 'phone-0-social' ELSE 'phone-0-auto-local' END WHERE id=? AND mode IN ('local','reflection')",
             r.id,
           );
-        return { answer: r.answer, general: true, route: 'route' in r ? r.route : 'ローカル' };
+        return { answer: r.answer, general: true, route: 'route' in r && typeof r.route === 'string' ? r.route : 'ローカル' };
       } finally {
         this.busy = false;
       }

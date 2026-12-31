@@ -79,18 +79,29 @@ function line(id, text, cls = '') {
 }
 const automatic = () => $('engine').value.startsWith('auto-');
 function hint() {
-  $('autoShare').hidden = !automatic();
+  const engine = $('engine').value;
+  const chat = state.openAIChat;
+  const learning = state.learning !== false;
+  $('autoShare').hidden = !automatic() || !learning;
+  if ($('autoShare').hidden) $('shareDiary').checked = false;
   $('draft').hidden = automatic();
   if (automatic()) {
+    const model = engine === 'auto-api' ? chat?.model || 'OpenAI' : 'Gemini';
     $('hint').textContent =
-      state.dialogue.label +
-      '。必要なときに入力・人格・このスマホ相談室の同じ案件・APIのおまかせ履歴を最大2往復送ります。API料金が発生します。依頼は通常モードで作成してください。';
+      model + ' ・ ' + state.dialogue.label +
+      '。必要なときだけAPIを使います（有料）。入力と人格設定' +
+      (learning ? '、この相談室で同じAPIと話した直近30分の会話を最大2往復送ります。' : 'を送ります。自動記憶は停止中です。');
     return;
   }
-  $('hint').textContent =
-    $('engine').value === 'local'
-      ? 'Navi側のルールで応答。自由な相談にはAPI設定が必要です。下書きには同じ話題のローカル会話を使います。'
-      : '選択したAPIに人物設定・提案の要点・同じ話題とAPIの直近6往復・質問を送ります。';
+  if (engine === 'local') {
+    $('hint').textContent = !event && chat?.ready
+      ? '今は端末内で応答します。自由に話すには「OpenAIで会話」を選んでください。'
+      : !event && chat?.model
+        ? 'OpenAIは未設定です。Naviを動かしている端末でキーを設定し、この画面を更新してください。'
+        : '端末内で応答します。下書きには同じ話題のローカル会話を使います。';
+    return;
+  }
+  $('hint').textContent = '選択したAPIに人物設定・提案の要点・同じ話題とAPIの直近6往復・質問を送ります（有料）。';
 }
 function sourceNote(parent, r) {
   if (!r) return;
@@ -169,9 +180,9 @@ async function view(data = {}) {
   $('topic').value = event;
   const engine = $('engine').value;
   $('engine').replaceChildren(new Option('ローカル', 'local'));
-  if (v.api) $('engine').add(new Option('OpenAI', 'api'));
+  if (!event && (v.openAIChat?.ready ?? v.api)) $('engine').add(new Option('OpenAIで会話', 'auto-api'));
+  if (v.api) $('engine').add(new Option('OpenAIで相談・下書き', 'api'));
   if (v.gemini) $('engine').add(new Option('Gemini', 'gemini'));
-  if (!event && v.api) $('engine').add(new Option('おまかせ（OpenAI）', 'auto-api'));
   if (!event && v.gemini) $('engine').add(new Option('おまかせ（Gemini）', 'auto-gemini'));
   $('engine').value = engine;
   if (!$('engine').value) $('engine').value = 'local';
@@ -571,7 +582,8 @@ function talk(text) {
       return;
     }
     await view();
-    if (reply.route) $('status').textContent = reply.route;
+    $('route').hidden = !reply.route;
+    $('route').textContent = reply.route ? '今回の応答　' + reply.route : '';
     if (state.history.at(-1)?.answer !== reply.answer) line('thread', reply.answer);
     $('msg').scrollIntoView({ block: 'center' });
   });
@@ -632,6 +644,7 @@ setInterval(async () => {
   }
 }, 20000);
 $('engine').onchange = () => {
+  $('route').hidden = true;
   $('shareDiary').checked = false;
   hint();
 };
@@ -660,6 +673,7 @@ function open() {
   setProgressWarning(false);
   $('engine').value = 'local';
   $('shareDiary').checked = false;
+  $('route').hidden = true;
   const hash = new URLSearchParams(location.hash.slice(1));
   history.replaceState(null, '', '/');
   act(async () => {

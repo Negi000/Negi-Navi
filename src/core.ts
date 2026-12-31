@@ -12,7 +12,7 @@ import {
 } from './echoes.ts';
 import { outlook, wishView, wishReply, setWish, withdrawStale, considerWishes } from './wishes.ts';
 import { continuity, innerReply, milestone, greetingThought } from './continuity.ts';
-import { choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock } from './dialogue.ts';
+import { choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock, DialogueError } from './dialogue.ts';
 import { mindView } from './agenda.ts';
 import { boundaries, defaults as defaultLimits } from './deliberation.ts';
 import { observeExperiment } from './inquiry.ts';
@@ -105,6 +105,17 @@ export function responses(apiKey: string, model: string, effort?: 'low' | 'mediu
       redirect: 'error',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : AbortSignal.timeout(45000),
     });
+    if (r.status === 429) {
+      const failure = await r.json().catch(() => undefined);
+      if (failure?.error?.code === 'credit_balance_exhausted')
+        throw new DialogueError('OpenAI APIの残高が不足しています。');
+      if (failure?.error?.type === 'insufficient_quota' || failure?.error?.code === 'insufficient_quota')
+        throw new DialogueError('OpenAI APIの利用枠を確認してください。');
+      throw new DialogueError('OpenAIの一時的な利用制限です。時間をおいてください。');
+    }
+    if (r.status === 401) throw new DialogueError('OpenAIの認証に失敗しました。キーを確認してください。');
+    if (r.status === 403 || r.status === 404)
+      throw new DialogueError('OpenAIのモデル名とアクセス権を確認してください。');
     check(r.ok, 'モデルに接続できません。キー・モデルと利用枠を確認してください。');
     const data: any = await r.json();
     usage?.(data.usage?.input_tokens, data.usage?.output_tokens);
@@ -647,11 +658,12 @@ export class Navi extends Workshop {
     allowAI = false,
     shareDiary = false,
     useGemini = false,
-    auto?: { phoneAuth?: () => void },
+    auto?: { phoneAuth?: () => void; phoneProvider?: Provider },
     confirmedContext?: string | typeof reviewBeforeModel,
     phoneLookup = false,
   ) {
-    const provider = useGemini ? this.gemini : this.provider;
+    const phoneProvider = auto?.phoneAuth && !useGemini ? auto.phoneProvider : undefined;
+    const provider = useGemini ? this.gemini : phoneProvider ?? this.provider;
     const mode = useGemini ? 'gemini' : 'api';
     project = str(project, 60);
     const user = str(input, 2000),
@@ -866,6 +878,8 @@ export class Navi extends Workshop {
         lookup: hits.some((h) => h.score >= 65) || this.match(project, user).length > 0,
         direct: !!kind || !!notes.length || !!signal || !!pledge,
       });
+      // Reasoning and visible text share the output budget on the phone model.
+      if (plan && phoneProvider) plan.tokens = plan.tone === '相談' || plan.tone === '壁打ち' ? 4096 : 1536;
       const blocked = reviewing && plan ? dialogueBlock(this, plan) : undefined;
       comfort = plan?.tone === '気持ちを受け止める';
       if (blocked) reason = blocked;
