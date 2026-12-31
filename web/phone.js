@@ -12,10 +12,29 @@ let reply = 0,
   ticket = '',
   state,
   busy = false;
+const originKeyName = 'navi.phone.originKey';
+function browserKey(op) {
+  if (!location.port) return;
+  try {
+    if (op === 'pair') {
+      // Check storage before spending a one-time QR or replacing the previous connection.
+      localStorage.setItem(originKeyName + '.test', '1');
+      localStorage.removeItem(originKeyName + '.test');
+      return;
+    }
+    return localStorage.getItem(originKeyName);
+  } catch {
+    throw Error('このブラウザでサイトデータの保存を許可してください。');
+  }
+}
 async function api(op, data = {}) {
+  const key = browserKey(op);
+  const headers = { 'Content-Type': 'application/json', 'X-Navi': '1' };
+  if (key) headers['X-Navi-Origin-Key'] = key;
   const response = await fetch('/talk', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Navi': '1' },
+    redirect: 'error',
+    headers,
     body: JSON.stringify({ op, event, ...data }),
   });
   if (response.status === 401) {
@@ -26,6 +45,11 @@ async function api(op, data = {}) {
   }
   const value = await response.json();
   if (!response.ok) throw Error(value.error || '接続を確認してください。');
+  if (op === 'pair' && location.port) {
+    if (!value.originKey) throw Error('Naviの接続設定を確認してください。');
+    localStorage.setItem(originKeyName, value.originKey);
+  }
+  if (op === 'logout' && location.port) localStorage.removeItem(originKeyName);
   return value;
 }
 async function act(fn) {

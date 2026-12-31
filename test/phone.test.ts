@@ -154,19 +154,38 @@ test('mobile listener denies management, wrong Origin and anonymous requests', a
   assert.ok(addr && typeof addr !== 'string');
   const url = 'http://127.0.0.1:' + addr.port;
   phone.origin = 'https://127.0.0.1:' + addr.port;
-  const post = (path: string, op: string, from = phone.origin, cookie = '') =>
+  const post = (path: string, op: string, from = phone.origin, cookie = '', originKey = '') =>
     fetch(url + path, {
       method: 'POST',
-      headers: { origin: from, 'X-Navi': '1', 'Content-Type': 'application/json', cookie },
+      headers: {
+        origin: from,
+        'X-Navi': '1',
+        'Content-Type': 'application/json',
+        cookie,
+        'X-Navi-Origin-Key': originKey,
+      },
       body: JSON.stringify({ op, key: op === 'pair' ? key() : undefined }),
     });
   assert.equal((await post('/api', 'view')).status, 403);
   assert.equal((await post('/talk', 'view', 'https://bad.example')).status, 403);
   assert.equal((await post('/talk', 'view')).status, 401);
-  const cookie = (await post('/talk', 'pair')).headers.get('set-cookie')!;
-  assert.match(cookie, /Secure; HttpOnly; SameSite=Strict/);
-  assert.equal((await post('/talk', 'phonePair', phone.origin, cookie)).status, 400);
-  assert.equal((await post('/talk', 'view', phone.origin, cookie)).status, 200);
+  const pair = await post('/talk', 'pair');
+  const setCookie = pair.headers.get('set-cookie')!;
+  assert.match(setCookie, /Secure; HttpOnly; SameSite=Strict/);
+  const { originKey } = await pair.json();
+  assert.match(originKey, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(!setCookie.includes(originKey));
+  const cookie = setCookie.split(';')[0];
+  assert.ok(cookie.startsWith('__Host-navi-' + addr.port + '='));
+  assert.equal((await post('/talk', 'view', phone.origin, cookie)).status, 401);
+  assert.equal((await post('/talk', 'view', phone.origin, '', originKey)).status, 401);
+  assert.equal((await post('/talk', 'view', 'https://127.0.0.1', cookie, originKey)).status, 403);
+  const send = (op: string) => post('/talk', op, phone.origin, cookie, originKey);
+  assert.equal((await send('phonePair')).status, 400);
+  assert.equal((await send('view')).status, 200);
+  assert.equal((await send('progress')).status, 200);
+  assert.equal((await send('logout')).status, 200);
+  assert.equal((await send('view')).status, 401);
 });
 
 test('a personal aside during a proposal stays local and out of either draft', async (t) => {

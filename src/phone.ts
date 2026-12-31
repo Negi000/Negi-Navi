@@ -135,7 +135,8 @@ export class Phone {
     );
     this.code = undefined;
     this.ticket = undefined;
-    const token = random();
+    // HTTPS cookies span ports. On a separate port, keep half of the session in that origin only.
+    const token = new URL(this.origin).port ? random() + '.' + random() : random();
     this.n.run(
       'INSERT OR REPLACE INTO phone VALUES(1,?,?,?,?)',
       this.project,
@@ -737,21 +738,24 @@ export function phoneServer(phone: Phone) {
         chunks.push(part);
       }
       const a = JSON.parse(Buffer.concat(chunks).toString());
-      const cookie = '__Host-navi=';
+      const port = new URL(phone.origin).port;
+      const cookie = port ? '__Host-navi-' + port + '=' : '__Host-navi=';
       if (a.op === 'pair') {
-        const session = phone.redeem(str(a.key, 64));
+        const [session, originKey] = phone.redeem(str(a.key, 64)).split('.');
         res.setHeader(
           'Set-Cookie',
           cookie + session + '; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000',
         );
-        return json({ ok: true });
+        return json({ ok: true, originKey });
       }
-      const token =
+      const session =
         req.headers.cookie
           ?.split(';')
           .map((x) => x.trim())
           .find((x) => x.startsWith(cookie))
           ?.slice(cookie.length) ?? '';
+      const originKey = req.headers['x-navi-origin-key'];
+      const token = port ? session + '.' + (originKey ?? '') : session;
       try {
         phone.auth(token);
       } catch {
