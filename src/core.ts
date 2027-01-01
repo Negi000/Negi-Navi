@@ -906,11 +906,13 @@ export class Navi extends Workshop {
             : undefined;
         const before = version();
         const ref = auto.reference;
-        let recalled;
+        let recalled, moment;
         if (phoneProvider && learning && shareDiary && !entry && !related.length && !hits.some(h => h.score >= 20)) {
           recalled = phoneLabel(user, matches);
           if (!recalled && ref && ref.turn === before.latest && !inactive.has(ref.id))
             recalled = phoneFollowUp(this, project, user, ref);
+          if (!recalled && !hint && echoEnabled(this, project) && !this.listening(project))
+            moment = this.phoneMoment(project, user);
         }
         check(!this.composing.has(project), '同じ案件で返答を作成中です。');
         this.composing.add(project);
@@ -927,7 +929,7 @@ export class Navi extends Workshop {
             scope,
             shareDiary,
             recalled ? [recalled] : hits,
-            related,
+            moment ? [moment] : related,
             entry?.stage,
             hint?.aim,
             context,

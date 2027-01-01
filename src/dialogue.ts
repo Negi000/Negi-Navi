@@ -136,6 +136,7 @@ export function choose(s: Signal): Plan | undefined {
 
   if (stage === 'done' && /やっと|ついに|ようやく|嬉し|うれし|長かった/.test(user))
     return { tone: '一緒に喜ぶ', tokens: 256, priority: false };
+  if (stage === 'moment' && s.phone) return { tone: '会話', tokens: 320, priority: false };
   if (stage) return;
   if (user.length < 6 && !/[?？]/.test(user)) {
     if (!s.previous) return;
@@ -268,7 +269,9 @@ export async function compose(
         : []),
     ] : []),
     quiet ? '感嘆符は使わず穏やかに。' : '',
-    episode
+    episode?.stage === 'moment'
+      ? 'episodeは以前本人が話した出来事。今の相談に役立つ細部を一つまで自然に生かす。引用や日付の読み上げ、好みの決めつけ、共有していない体験の創作は避ける。'
+      : episode
       ? 'episodeは同じ話題の過去の本人発言。今回との差が意味を持つときだけ、引用を繰り返さず変化に触れる。'
       : '提供されていない過去の出来事や約束に言及しない。記録が見えなくても未決定と断定せず、確認できないと伝える。',
     style ? 'preferenceは以前の希望。現在の依頼を優先する。' : '',

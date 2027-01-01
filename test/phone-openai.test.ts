@@ -196,3 +196,68 @@ test('weak label matching never chooses between similar names or matches values 
   }
   assert.equal(requests.length, 2);
 });
+
+const pottery = '初めて陶芸教室で青い小皿を焼いたんだ';
+const revisit = 'また陶芸教室に行くよ。次に作るものを提案して。';
+
+test('a personal first is a dated moment, not an enduring preference or task', async t => {
+  const { n, say, requests, advance } = setup(t);
+  await say(pottery + '。');
+  assert.deepEqual(n.diary(project).map(e => [e.stage, e.body]), [['moment', pottery]]);
+  assert.deepEqual(n.search(project, '陶芸教室'), []);
+  advance(7 * 1440);
+  await say('陶芸教室の持ち物を教えて。', true);
+  assert.doesNotMatch(requests.at(-1).input, /青い小皿/);
+  advance(31);
+  await say(revisit, true);
+  const payload = JSON.parse(requests.at(-1).input);
+  assert.deepEqual(payload.history, []);
+  assert.equal(payload.episode.body, pottery);
+  assert.equal(payload.episode.stage, 'moment');
+  await say(revisit, false);
+  assert.equal(requests.length, 4);
+  assert.doesNotMatch(requests.at(-1).input, /青い小皿/);
+});
+
+test('routine actions, third parties, private and speculative firsts stay out of the diary', async t => {
+  const { n } = setup(t);
+  for (const text of [
+    '初めてコンビニで牛乳を買ったよ', '初めて陶芸教室で先生が青い小皿を焼いたよ',
+    '友達が初めて陶芸教室で小皿を焼いた', '初めて陶芸教室で青い小皿を焼いたらどうかな？',
+    '初めて陶芸教室で青い小皿を焼いた。記録しないで', '初めて陶芸教室で青い小皿を焼いたらしい',
+  ]) await n.chat(project, text);
+  assert.deepEqual(n.diary(project), []);
+});
+
+for (const boundary of ['quiet', 'paused', 'deleted', 'expired', 'other project', 'declined', 'unrelated']) {
+  test('an old moment stays local: ' + boundary, async t => {
+    const { n, say, requests, advance, phone } = setup(t);
+    await say(pottery);
+    const item = n.diary(project)[0];
+    advance((boundary === 'expired' ? 90 : 1) * 1440);
+    if (boundary === 'deleted') n.command(project, { op: 'removeEntry', id: item.turn, version: item.version });
+    if (boundary === 'quiet') await n.chat(project, '思い出話は控えて');
+    if (boundary === 'paused') n.command(project, { op: 'pauseLearning' });
+    if (boundary === 'other project') {
+      assert.equal(n.phoneMoment('別', revisit), undefined);
+      return;
+    }
+    const token = phone.redeem(phone.pair().url.split('=')[1]);
+    const text = boundary === 'declined' ? 'また陶芸教室に行くよ。前の話は抜きで提案して。'
+      : boundary === 'unrelated' ? 'また料理教室に行くよ。次に作るものを提案して。' : revisit;
+    await phone.run(token, { op: 'talk', engine: 'api', auto: true, text, shareDiary: true });
+    assert.equal(requests.length, 2);
+    assert.doesNotMatch(requests.at(-1).input, /青い小皿/);
+  });
+}
+
+test('a separate reaction preserves the adjacent experience but not the whole turn', async t => {
+  const { n, say, requests, advance } = setup(t);
+  const event = '野鳥観察でカワセミを見た。すごく嬉しかった';
+  await say('朝食はトースト。' + event + '。');
+  assert.deepEqual(n.diary(project).map(e => e.body), [event]);
+  advance(2 * 1440);
+  await say('久しぶりに野鳥観察に行くよ。何に注目したらいいかな？', true);
+  assert.equal(JSON.parse(requests.at(-1).input).episode.body, event);
+  assert.doesNotMatch(requests.at(-1).input, /トースト/);
+});

@@ -72,6 +72,14 @@ export function detect(text: string): Entry | undefined {
     )
   )
     return;
+  // A standalone reaction loses its subject. Retain just the adjacent event and
+  // reaction, verbatim, when the speaker clearly describes a personal experience.
+  const personal = !/(?:が|誰か|知り合い|子ども|子供|家族|父|母|兄|姉|弟|妹|さん|くん|ちゃん|他の人|彼|聞いた|という話|みたい|そうだ|ごっこ|夢の中|架空|だったら)/.test(text);
+  const pair = personal && text.match(
+    /(?:^|[。！!\n])\s*([^。！!\n]+(?:見た|見られた|出会えた|焼いた|描いた|撮った|弾けた|登った|走り切った)(?:んだ|よ)?[。！!]\s*(?:すごく|本当に|とても)?(?:嬉しかった|うれしかった|楽しかった|感動した)(?:よ|んだ)?)[。！!]*$/,
+  );
+  if (pair && pair[1].length <= 160 && topicOf(pair[1]).length >= 3)
+    return { body: pair[1], stage: 'moment', topic: topicOf(pair[1]) };
   for (const part of text.split(/[。！!\n]/).reverse()) {
     const body = part.trim();
     if (!body || body.length > 160) continue;
@@ -108,6 +116,11 @@ export function detect(text: string): Entry | undefined {
       stage = 'done';
     else if (/(?:嬉しかった|うれしかった|楽しかった|印象に残った|感動した|思い出になった)$/.test(s))
       stage = 'moment';
+    // Save a concrete first experience, not every routine errand or future intention.
+    if (
+      !stage && personal && /^(?:今日[は、, ]*)?初めて[、, ]*.+(?:焼いた|育てた|編んだ|描いた|撮った|登った|走り切った|弾けた|出場した|参加した|披露した)$/.test(s)
+      && topicOf(body).length >= 3
+    ) stage = 'moment';
     if (stage && !(/^(明日は?|次は|今度は)/.test(body) && stage !== 'next'))
       return { body, stage, topic: topicOf(body) };
   }
@@ -217,6 +230,22 @@ export class Companion extends Routines {
       project,
       topic,
     );
+  }
+  // Only an explicit return to the same activity, never a generic keyword match.
+  phoneMoment(project: string, user: string): Episode | undefined {
+    if (!/^(?:また|次は|今度は|もう一度|久しぶりに)/.test(user) ||
+        /一般的|一般論|抜きで|思い出さないで|触れず|触れないで|忘れて|話したくない|関係なく|使わず|使わないで|別の話|持ち出さないで|(?:過去|前)の話は(?:なし|しないで)/.test(user)) return;
+    const topic = topicOf(user.replace(/^(?:もう一度|久しぶりに)[、, ]*/, ''));
+    if (topic.length < 3) return;
+    const item = this.row(
+      `SELECT d.*,t.revised,t.predecessor,t.archived,t.mode FROM diary d
+       JOIN revisionTurns t ON t.id=d.turn
+       WHERE d.project=? AND d.topic=? ORDER BY d.turn DESC LIMIT 1`,
+      project, topic,
+    );
+    if (item?.stage === 'moment' && item.at > this.now() - 90 * dayMs && item.day < this.day() &&
+        !item.archived && !item.revised && !item.predecessor &&
+        ['phone-0-once-api', 'phone-0-auto-local'].includes(item.mode)) return item;
   }
   private openEntry(project: string): Episode | undefined {
     // Latest status per subject. A different topic never closes a thread.
