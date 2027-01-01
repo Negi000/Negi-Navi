@@ -7,7 +7,9 @@ import { dialogueUsage } from '../src/dialogue.ts';
 
 const project = 'ホーム';
 function setup(t: test.TestContext) {
-  const n = new Navi(':memory:', () => Date.parse('2027-05-10T10:00:00+09:00'));
+  let time = Date.parse('2027-05-10T10:00:00+09:00');
+  const advance = (minutes: number) => { time += minutes * 60000; };
+  const n = new Navi(':memory:', () => time);
   t.after(() => n.close());
   const phone = new Phone(n, project, 'https://navi.example:9472');
   const token = phone.redeem(phone.pair().url.split('=')[1]);
@@ -28,7 +30,7 @@ function setup(t: test.TestContext) {
   });
   const run = (op: string, data = {}) => phone.run(token, { op, ...data });
   const say = (text: string, shareDiary = false) => run('talk', { engine: 'api', auto: true, text, shareDiary });
-  return { n, phone, key, run, say, requests, setResponse: (f: typeof respond) => { respond = f; } };
+  return { n, phone, key, run, say, requests, advance, setResponse: (f: typeof respond) => { respond = f; } };
 }
 
 test('phone-only provider uses the effective voice and opts into matching memories per request', async (t) => {
@@ -90,4 +92,76 @@ test('no credential or an unsupported model cannot silently enable another provi
   await assert.rejects(say('写真の整理を手伝って'), /設定/);
   assert.equal(requests.length, 0);
   assert.equal(dialogueUsage(n).total, 0);
+});
+
+const capacity = '今のSSDの容量は写真を整理するのに足りるかな？';
+const followUp = 'じゃあ、その容量で1枚50MBなら何枚入る？';
+
+test('one shared follow-up resolves the current fact without forwarding isolated replies or stale history', async t => {
+  const { n, say, requests, setResponse } = setup(t);
+  setResponse(() => Response.json({
+    output: [{ content: [{ type: 'output_text', text: '架空の返事' + requests.length }] }],
+  }));
+  await n.chat(project, 'SSDは250GBです');
+  await say('明日の空模様、どんな雲が写真映えすると思う？');
+  const original = await say(capacity, true);
+  assert(!('reference' in original));
+  await say(followUp, true);
+  const second = JSON.parse(requests[2].input);
+  assert.deepEqual(second.history, []);
+  assert.deepEqual(second.memories, [['SSD', '250GB']]);
+  assert(!requests[2].input.includes(original.answer!));
+  await say(followUp, true);
+  assert.doesNotMatch(requests[3].input, /250GB|空模様/);
+  await say(capacity, true);
+  await say(followUp, false);
+  await say(followUp, true);
+  for (const request of requests.slice(5)) assert.doesNotMatch(request.input, /250GB|空模様/);
+});
+
+for (const boundary of ['unrelated', 'corrected', 'deleted', 'paused', 'expired', 'other turn', 'paired again']) {
+  test('shared follow-up stops at boundary: ' + boundary, async t => {
+    const { n, phone, say, requests, advance } = setup(t);
+    await n.chat(project, 'SSDは250GBです');
+    await say(capacity, true);
+    assert.match(requests[0].input, /250GB/);
+    const { id, kind, version } = n.search(project, 'SSD')[0];
+    if (boundary === 'corrected') n.command(project, { op: 'memory', name: 'SSD', kind, value: '320GB', version });
+    if (boundary === 'deleted') n.command(project, { op: 'forget', id, version });
+    if (boundary === 'paused') n.command(project, { op: 'pauseLearning' });
+    if (boundary === 'expired') advance(5);
+    if (boundary === 'other turn') await n.chat(project, 'こんにちは');
+    if (boundary === 'paired again') {
+      const newToken = phone.redeem(phone.pair().url.split('=')[1]);
+      await phone.run(newToken, { op: 'talk', engine: 'api', auto: true, text: followUp, shareDiary: true });
+    } else {
+      await say(boundary === 'unrelated' ? 'その写真に合う額縁の色を教えて' : followUp, true);
+    }
+    assert.equal(requests.length, 2);
+    assert.doesNotMatch(requests[1].input, /250GB|320GB/);
+    assert.deepEqual(JSON.parse(requests[1].input).history, []);
+  });
+}
+
+test('brief questions and replies continue eligible phone turns only', async t => {
+  const { say, requests, setResponse, advance } = setup(t);
+  await say('どうして');
+  assert.equal(requests.length, 0);
+  const reply = (text: string) => setResponse(() => Response.json({
+    output: [{ content: [{ type: 'output_text', text }] }],
+  }));
+  reply('表紙にするなら、海と山のどっち？');
+  await say('写真展の表紙について相談に乗って。');
+  reply('夕日の海なら光が映りそうだね。**');
+  assert.equal((await say('海かな')).answer, '夕日の海なら光が映りそうだね。');
+  reply('夕日が海面に映ると、奥行きが出るから。');
+  await say('どうして');
+  assert.equal(requests.length, 3);
+  const history = JSON.parse(requests[2].input).history;
+  assert.equal(history.length, 2);
+  assert.deepEqual(history[1], { user: '海かな', answer: '夕日の海なら光が映りそうだね。' });
+  advance(30);
+  await say('どうして');
+  await say('了解');
+  assert.equal(requests.length, 3);
 });

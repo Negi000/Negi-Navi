@@ -48,6 +48,40 @@ export function dialogueUsage(n: Navi) {
 type Episode = ReturnType<Navi['diary']>[number];
 type Tone = '話を聞く' | '一緒に喜ぶ' | '壁打ち' | '相談' | '気持ちを受け止める' | '会話';
 type Plan = { tone: Tone; tokens: number; priority: boolean };
+export type PhoneReference = { turn: number; id: number; version: number };
+type Exchange = { user: string; answer: string };
+
+// Do not skip over a private reply or a change of channel to find older dialogue.
+export function phoneHistory(n: Navi, project: string, mode: string) {
+  const history: Exchange[] = [];
+  for (const t of n.rows(
+    'SELECT * FROM revisionTurns WHERE project=? AND at>? ORDER BY id DESC LIMIT 2',
+    project, n.now() - 30 * 60000,
+  )) {
+    if (
+      t.mode !== mode || t.archived || t.revised || t.predecessor ||
+      t.user.length + t.answer.length > 600 || !safeExcerpt(t.user + t.answer)
+    ) break;
+    history.unshift({ user: t.user, answer: t.answer });
+  }
+  return history;
+}
+
+// Look up the same fact, never the isolated conversation text. Require a noun from
+// the preceding question, so e.g. "その場所" cannot pull in an unrelated SSD capacity.
+export function phoneFollowUp(n: Navi, project: string, user: string, ref: PhoneReference) {
+  const noun = user.match(/^(?:(?:じゃあ|それなら|では)[、, ]*)?その([一-龠ァ-ヶA-Za-z0-9]{2,12})(?![一-龠ァ-ヶA-Za-z0-9])/)?.[1];
+  if (!noun) return;
+  const fact = n.row(
+    `SELECT m.name,m.value,65 AS score FROM memories m JOIN modelTurns t ON t.project=m.project
+     WHERE m.project=? AND m.id=? AND m.version=? AND t.id=? AND t.at>? AND t.archived=0
+     AND t.mode='phone-0-once-api' AND instr(t.user,?)>0`,
+    project, ref.id, ref.version, ref.turn, n.now() - 5 * 60000, noun,
+  );
+  if (!fact) return;
+  if (fact.name.endsWith(noun) || (noun === '容量' && /^\d+(?:\.\d+)?\s*[kmgt]i?b$/i.test(fact.value))) return fact;
+}
+
 type Signal = {
   user: string;
   stage?: string;
@@ -55,6 +89,7 @@ type Signal = {
   listening: boolean;
   lookup: boolean;
   direct: boolean;
+  previous?: string;
 };
 export function choose(s: Signal): Plan | undefined {
   const { user, stage } = s;
@@ -87,7 +122,13 @@ export function choose(s: Signal): Plan | undefined {
 
   if (stage === 'done' && /やっと|ついに|ようやく|嬉し|うれし|長かった/.test(user))
     return { tone: '一緒に喜ぶ', tokens: 256, priority: false };
-  if (stage || (user.length < 6 && !/[?？]/.test(user))) return;
+  if (stage) return;
+  if (user.length < 6 && !/[?？]/.test(user)) {
+    if (!s.previous) return;
+    if (/^(?:どうして|なんで|詳しく|もう少し|具体的に|例えば|たとえば|他には|ほかには)[。！!]*$/.test(user))
+      return { tone: '相談', tokens: 640, priority: true };
+    if (!/[?？][」』）]*$/.test(s.previous) || !/[ぁ-んァ-ヶ一-龠]/.test(user)) return;
+  }
   const question = /[?？]|ですか|ますか|だろう|のかな/.test(user);
   return { tone: question ? '相談' : '会話', tokens: question ? 640 : 320, priority: question };
 }
@@ -155,6 +196,7 @@ export async function compose(
   stage?: string,
   aim?: string,
   context?: ReturnType<typeof conversationContext>,
+  recent?: Exchange[],
 ) {
   const learning = n.learning(p);
   const style = share && learning ? n.relationship(p).style : null;
@@ -176,7 +218,7 @@ export async function compose(
   const episode = share && learning && related[0] && safeExcerpt(related[0].body) ? related[0] : undefined;
   if (context) plan = { ...plan, tokens: context.cap };
   const history =
-    context?.history ??
+    recent ?? context?.history ??
     (learning
       ? n
           .rows(
@@ -201,6 +243,13 @@ export async function compose(
     ...(context ? [contextGuide] : []),
     voiceGuide(profile, quiet ? 'quiet' : n.energy(p)),
     '今回の役割は「' + tone + '」。' + guidance[tone],
+    ...(recent ? [
+      '装飾なしの話し言葉で。呼びかけは必要なときだけ。着眼点や言葉選びに人柄を出す。',
+      ...(history.length ? ['短い返事は直前の話の続き。言い換えには別の表現を、理由にはその案を選んだ訳を返す。'] : []),
+      ...(['話を聞く', '気持ちを受け止める'].includes(tone)
+        ? ['名前を繰り返さず、大切にしていることに短く応じる。感情の要約や評価、悪い想像の付け足しは避ける。']
+        : []),
+    ] : []),
     quiet ? '感嘆符は使わず穏やかに。' : '',
     episode
       ? 'episodeは同じ話題の過去の本人発言。今回との差が意味を持つときだけ、引用を繰り返さず変化に触れる。'
@@ -246,7 +295,10 @@ export async function compose(
       },
     });
     context?.verify();
-    const answer = (typeof response === 'string' ? response : response.answer).trim();
+    let answer = (typeof response === 'string' ? response : response.answer).trim();
+    // The phone displays plain text. A lone closing emphasis marker can trail a sentence.
+    if (recent && answer.indexOf('**') === answer.length - 2 && /[。！？]\*\*$/.test(answer))
+      answer = answer.slice(0, -2);
     if (!acceptable(answer, tone, quiet) || history.some((h) => h.answer === answer && h.user !== user))
       return { reason: '応答が今回の接し方に合わないため保留' };
     return {
@@ -254,6 +306,7 @@ export async function compose(
       reason: tone,
       context: context && { ...context.stats, cap: plan.tokens },
       hinted,
+      singleMemory: memories.length === 1 ? memories[0][0] : undefined,
       archive: hinted || !!stage || !!style || !!episode || !!memories.length || !learning || quiet,
     };
   } catch (error) {

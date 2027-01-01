@@ -1,7 +1,7 @@
 import { explainEcho, echoPreference } from './echoes.ts';
 import { wishView, wishReply, wishDraft, assignWish } from './wishes.ts';
 import { continuity, innerReply } from './continuity.ts';
-import { dialogueUsage } from './dialogue.ts';
+import { dialogueUsage, type PhoneReference } from './dialogue.ts';
 import { mindView } from './agenda.ts';
 import { answer as reviewAnswer, review } from './opinions.ts';
 import { attentionState } from './attention.ts';
@@ -86,6 +86,7 @@ export class Phone {
   readonly teamsPort: number;
   private code?: { digest: string; until: number };
   private ticket?: Ticket;
+  private reference?: PhoneReference;
   private busy = false;
   constructor(n: Navi, p: string, origin: string, target?: string, request = fetch, teamsPort = 8787) {
     check(
@@ -126,6 +127,7 @@ export class Phone {
   }
   remove() {
     this.code = undefined;
+    this.reference = undefined;
     this.ticket = undefined;
     this.n.run('DELETE FROM phone');
     return 'スマホの会話接続を解除しました。';
@@ -136,6 +138,7 @@ export class Phone {
       '接続コードが無効です。Naviで再発行してください。',
     );
     this.code = undefined;
+    this.reference = undefined;
     this.ticket = undefined;
     // HTTPS cookies span ports. On a separate port, keep half of the session in that origin only.
     const token = new URL(this.origin).port ? random() + '.' + random() : random();
@@ -428,6 +431,8 @@ export class Phone {
       return { task, status, via };
     }
     check(a.op === 'talk' || a.op === 'draft');
+    const reference = this.reference;
+    this.reference = undefined;
     const draft = a.op === 'draft';
     const user = draft ? 'ここまでの内容で開発依頼の下書きを作って' : str(a.text, 1800);
     check(!privateTurn(user), 'この発言は記録も送信もしません。');
@@ -462,6 +467,8 @@ export class Phone {
         const r = await n.chat(p, user, true, a.shareDiary === true, a.engine === 'gemini', {
           phoneAuth: () => this.auth(token),
           phoneProvider: chat?.provider,
+          reference,
+          onReference: (ref) => { this.reference = ref; },
         });
         if (r.id)
           n.run(

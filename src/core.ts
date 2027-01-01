@@ -12,7 +12,7 @@ import {
 } from './echoes.ts';
 import { outlook, wishView, wishReply, setWish, withdrawStale, considerWishes } from './wishes.ts';
 import { continuity, innerReply, milestone, greetingThought } from './continuity.ts';
-import { choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock, DialogueError } from './dialogue.ts';
+import { choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock, DialogueError, phoneHistory, phoneFollowUp, type PhoneReference } from './dialogue.ts';
 import { mindView } from './agenda.ts';
 import { boundaries, defaults as defaultLimits } from './deliberation.ts';
 import { observeExperiment } from './inquiry.ts';
@@ -658,7 +658,12 @@ export class Navi extends Workshop {
     allowAI = false,
     shareDiary = false,
     useGemini = false,
-    auto?: { phoneAuth?: () => void; phoneProvider?: Provider },
+    auto?: {
+      phoneAuth?: () => void;
+      phoneProvider?: Provider;
+      reference?: PhoneReference;
+      onReference?: (ref: PhoneReference) => void;
+    },
     confirmedContext?: string | typeof reviewBeforeModel,
     phoneLookup = false,
   ) {
@@ -870,7 +875,9 @@ export class Navi extends Workshop {
     let reason = shared ? '一緒に歩んだ節目' : '端末内で対応';
     let comfort = false;
     if (auto && !localOnly) {
+      const recent = phoneProvider ? (learning ? phoneHistory(this, project, scope) : []) : undefined;
       const plan = choose({
+        previous: recent?.at(-1)?.answer,
         user,
         stage: entry?.stage,
         idea: !!idea,
@@ -895,6 +902,11 @@ export class Navi extends Workshop {
             ? conversationHint(this, project, user, p)
             : undefined;
         const before = version();
+        const ref = auto.reference;
+        const recalled = phoneProvider && learning && shareDiary && ref && ref.turn === before.latest &&
+          !entry && !related.length && !hits.some(h => h.score >= 20) && !inactive.has(ref.id)
+          ? phoneFollowUp(this, project, user, ref)
+          : undefined;
         check(!this.composing.has(project), '同じ案件で返答を作成中です。');
         this.composing.add(project);
         let result;
@@ -909,11 +921,12 @@ export class Navi extends Workshop {
             mode,
             scope,
             shareDiary,
-            hits,
+            recalled ? [recalled] : hits,
             related,
             entry?.stage,
             hint?.aim,
             context,
+            recent,
           );
         } finally {
           this.composing.delete(project);
@@ -942,6 +955,10 @@ export class Navi extends Workshop {
             if (idea) this.capture(project, 'Navi', '本人', idea, turn.id);
             if (hint && result.hinted) markEcho(this, project, turn.id, hint.id, hint.at, false);
             if (isolated && !auto.phoneAuth) this.run('UPDATE turns SET archived=1 WHERE id=?', turn.id);
+            const fact = phoneProvider && !recalled && result.singleMemory
+              ? hits.find(h => h.name === result.singleMemory && h.score >= 65)
+              : undefined;
+            if (fact) auto.onReference?.({ turn: turn.id, id: fact.id, version: fact.version });
             return {
               ...turn,
               context: result.context,
