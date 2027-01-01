@@ -275,6 +275,12 @@ export async function compose(
         : []),
     ] : []),
     quiet ? '感嘆符は使わず穏やかに。' : '',
+    ...(recent && !episode && !memories.length && /前に|以前|あの時|この前/.test(user)
+      ? ['相談の前提となる過去の具体物や出来事が不明なら、場所や話題から推測して話を進めず、まず何だったかを短く尋ねる。']
+      : []),
+    ...(episode?.stage === 'moment' && memories.length
+      ? ['今回の質問に沿って、以前の出来事と今の条件を結びつけた具体案を一つ。二つが以前から一緒だったとは仮定しない。']
+      : []),
     episode?.stage === 'moment'
       ? 'episodeは以前本人が話した出来事。今の相談に役立つ細部を一つまで自然に生かす。引用や日付の読み上げ、好みの決めつけ、共有していない体験の創作は避ける。'
       : episode
@@ -333,6 +339,7 @@ export async function compose(
     return {
       answer,
       moment,
+      ordinaryCall: candidate && typeof response !== 'string' && response.observation === 'ordinary' ? id : undefined,
       reason: tone,
       context: context && { ...context.stats, cap: plan.tokens },
       hinted,

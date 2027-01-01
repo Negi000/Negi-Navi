@@ -11,7 +11,8 @@ import { ValidationBudget } from './validation-budget.ts';
 const live = process.argv[2] === '--live';
 const scenario = process.argv[live ? 3 : 2];
 const importance = scenario === '--importance';
-const events = scenario === '--events' || importance;
+const revisit = scenario === '--revisit';
+const events = scenario === '--events' || importance || revisit;
 assert.equal(process.argv.length, (live ? 3 : 2) + Number(events));
 const key = live ? process.env.OPEN_AI_API_KEY || process.env.OPENAI_API_KEY : undefined;
 if (live) assert(key);
@@ -51,7 +52,10 @@ async function say(at: number, text: string, expected = '', shareDiary = true, m
     if (newDay) assert.equal(history, 0);
     memory = data.memories.map((m: string[]) => m[1]).join(',');
     episode = data.episode?.body ?? '';
-    assert.equal(memory, events ? '' : expected);
+    if (revisit) {
+      assert.equal(memory, day === 30 ? '双眼鏡' : '');
+      if (!shareDiary) assert.doesNotMatch(input, /双眼鏡|星図/);
+    } else assert.equal(memory, events ? '' : expected);
     assert.equal(episode, events ? expected : '');
     if (events && !expected && at > 1) assert.doesNotMatch(input, /青い小皿|カワセミ/);
     for (const value of ['桜橋の川沿い', '風車の丘', 'ほうじ茶', 'こむぎ'])
@@ -63,7 +67,7 @@ async function say(at: number, text: string, expected = '', shareDiary = true, m
     calls++;
     if (!ledger) {
       const answer = '架空の応答' + calls;
-      if (importance && review === 'moment') {
+      if ((importance || revisit) && review === 'moment') {
         decision = mockKeep ? 'meaningful' : 'ordinary';
         return { answer, observation: decision };
       }
@@ -92,7 +96,8 @@ try {
   await n.chat('別の案件', '覚えて：散歩コース＝西門公園');
   await n.chat(project, '覚えて：通勤経路＝紫陽花通り');
   connect();
-  if (importance) await importanceTrial();
+  if (revisit) await revisitTrial();
+  else if (importance) await importanceTrial();
   else if (events) await moments();
   else await everyday();
 } finally {
@@ -167,4 +172,17 @@ async function importanceTrial() {
   await say(31, 'また楽器店に行くよ。前に買ったものを教えて。', '', false);
   assert.equal(extra, 0);
   assert.equal(kept, cases.filter(([, keep]) => keep).length);
+}
+
+async function revisitTrial() {
+  await say(0, '覚えて：観察道具＝双眼鏡');
+  await say(0, '古本市で冬の星図を買った。');
+  assert.equal(n.diary(project).length, 0);
+  await say(3, 'パン屋でいつもの食パンを買った。');
+  await say(12, 'あの星図は毎晩眺めるほど大切な宝物になったよ。', '', true, true);
+  console.log(JSON.stringify({ diary: n.diary(project).map(e => [e.day, e.body]) }));
+  const question = 'また古本市に行くよ。前に買ったものと今の観察道具を一緒に使う楽しみ方を教えて。';
+  assert.deepEqual(n.diary(project).map(e => e.body), ['古本市で冬の星図を買った']);
+  await say(30, question, '古本市で冬の星図を買った');
+  await say(31, question, '', false);
 }

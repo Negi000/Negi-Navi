@@ -35,6 +35,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS diary_subject ON diary(project,topic,turn);
       CREATE INDEX IF NOT EXISTS diary_recent ON diary(project,turn);
       CREATE TABLE IF NOT EXISTS support(project TEXT,day TEXT,turn INTEGER REFERENCES diary ON DELETE CASCADE,style TEXT,at INTEGER,PRIMARY KEY(project,day));
+      CREATE TABLE IF NOT EXISTS ordinaryTurns(
+        turn INTEGER PRIMARY KEY REFERENCES turns ON DELETE CASCADE,
+        call INTEGER UNIQUE NOT NULL REFERENCES dialogueCalls ON DELETE CASCADE);
       CREATE TABLE IF NOT EXISTS quietMemories(project TEXT PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS proposalSources(turn INTEGER PRIMARY KEY REFERENCES diary(turn) ON DELETE CASCADE,version INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS echoes(turn INTEGER PRIMARY KEY REFERENCES turns ON DELETE CASCADE,

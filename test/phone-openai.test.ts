@@ -324,3 +324,52 @@ test('a settings change during a phone reply invalidates the importance decision
   await assert.rejects(say(recital, true), /破棄/);
   assert.deepEqual(n.diary(project), []);
 });
+
+const chart = '古本市で冬の星図を買った';
+const treasured = 'あの星図は毎晩眺めるほど大切な宝物になったよ';
+const combine = 'また古本市に行くよ。前に買ったものと今の観察道具を一緒に使う楽しみ方を教えて。';
+
+test('a later reassessment uses the original day and joins one moment to a current fact', async t => {
+  const { n, requests, say, advance, setResponse } = setup(t);
+  await n.chat(project, '覚えて：観察道具＝双眼鏡');
+  const day = n.day();
+  setResponse(() => assessment('ordinary', 'いい買い物だね。'));
+  await say(chart, true);
+  assert.deepEqual(n.diary(project), []);
+  advance(12 * 1440);
+  setResponse(() => assessment('meaningful', '毎晩の楽しみなんだね。'));
+  await say(treasured, true);
+  assert.doesNotMatch(requests[1].input, /古本市/);
+  assert.deepEqual(n.diary(project).map(e => [e.day, e.body]), [[day, chart]]);
+  advance(1440);
+  setResponse(() => Response.json({ output: [{ content: [{ type: 'output_text', text: '冬の星図と双眼鏡で空を見よう。' }] }] }));
+  await say(combine, true);
+  const input = JSON.parse(requests[2].input);
+  assert.equal(input.episode.body, chart);
+  assert.deepEqual(input.memories, [['観察道具', '双眼鏡']]);
+  await say(combine, false);
+  assert.doesNotMatch(requests[3].input, /星図|双眼鏡/);
+  assert.equal(requests.length, 4);
+});
+
+for (const boundary of ['unshared', 'ambiguous', 'uncertain', 'paused', 'expired', 'archived', 'negative']) {
+  test('reassessment does not promote an ineligible event: ' + boundary, async t => {
+    const { n, phone, say, advance, setResponse } = setup(t);
+    setResponse(() => assessment(boundary === 'uncertain' ? 'uncertain' : 'ordinary', 'なるほど。'));
+    await say(chart, boundary !== 'unshared');
+    advance(1440);
+    if (boundary === 'ambiguous') await say('雑貨店で夏の星図を買った', true);
+    if (boundary === 'archived') n.run('UPDATE turns SET archived=1 WHERE project=?', project);
+    if (boundary === 'paused') {
+      n.command(project, { op: 'pauseLearning' });
+      n.command(project, { op: 'resumeLearning' });
+    }
+    if (boundary === 'expired') advance(30 * 1440);
+    const token = phone.redeem(phone.pair().url.split('=')[1]);
+    setResponse(() => assessment('meaningful', 'そうだったんだね。'));
+    const text = boundary === 'negative' ? 'あの星図はもう特別じゃなくなった' : treasured;
+    await phone.run(token, { op: 'talk', engine: 'api', auto: true, text, shareDiary: true });
+    assert(!n.diary(project).some(e => e.body === chart || e.body.includes('雑貨店')));
+    if (boundary === 'expired') assert.equal(n.row('SELECT count(*) c FROM ordinaryTurns').c, 0);
+  });
+}

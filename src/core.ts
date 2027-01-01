@@ -425,6 +425,7 @@ export class Navi extends Workshop {
             project,
           );
           if (a.op === 'pauseLearning') {
+            this.run('DELETE FROM ordinaryTurns WHERE turn IN (SELECT id FROM turns WHERE project=?)', project);
             for (const [id, entry] of this.thoughts) if (entry.project === project) this.thoughts.delete(id);
             if (this.alternative?.project === project) this.alternative = undefined;
           }
@@ -912,13 +913,17 @@ export class Navi extends Workshop {
         const before = version();
         const ref = auto.reference;
         let recalled, moment;
-        if (phoneProvider && learning && shareDiary && !entry && !related.length && !hits.some(h => h.score >= 20)) {
+        const canRecallMoment = phoneProvider && learning && shareDiary && !entry && !related.length;
+        const hasMemory = hits.some(h => h.score >= 20);
+        if (canRecallMoment && !hasMemory) {
           recalled = phoneLabel(user, matches);
           if (!recalled && ref && ref.turn === before.latest && !inactive.has(ref.id))
             recalled = phoneFollowUp(this, project, user, ref);
-          if (!recalled && !hint && echoEnabled(this, project) && !this.listening(project))
-            moment = this.phoneMoment(project, user);
         }
+        const combine = hits.some(h => h.score >= 65) && /一緒に|組み合わせ|合わせて/.test(user);
+        if (canRecallMoment && !recalled && !hint && (combine || !hasMemory) &&
+            echoEnabled(this, project) && !this.listening(project))
+          moment = this.phoneMoment(project, user);
         check(!this.composing.has(project), '同じ案件で返答を作成中です。');
         this.composing.add(project);
         let result;
@@ -964,7 +969,10 @@ export class Navi extends Workshop {
               isolated && auto.phoneAuth ? 'phone-0-once-' + mode : context ? 'extended-' + scope : scope,
             );
             const event = entry ?? result.moment;
-            if (event) this.rememberEntry(project, turn.id, event);
+            if (result.ordinaryCall && !isolated)
+              this.run('INSERT INTO ordinaryTurns VALUES(?,?)', turn.id, result.ordinaryCall);
+            const promoted = result.moment && echoEnabled(this, project) && this.reconsider(project, result.moment);
+            if (event && !promoted) this.rememberEntry(project, turn.id, event);
             if (idea) this.capture(project, 'Navi', '本人', idea, turn.id);
             if (hint && result.hinted) markEcho(this, project, turn.id, hint.id, hint.at, false);
             if (isolated && !auto.phoneAuth) this.run('UPDATE turns SET archived=1 WHERE id=?', turn.id);

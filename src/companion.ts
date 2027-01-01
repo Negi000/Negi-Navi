@@ -329,13 +329,34 @@ export class Companion extends Routines {
     }
     this.run('UPDATE settings SET revision=revision+1');
   }
-  rememberEntry(project: string, turn: number, e: Entry) {
+  // Only an unambiguous reference to a previously shared, ordinary phone turn.
+  // Resolve locally after accepting the reply, without extending the model history.
+  reconsider(project: string, event: Entry) {
+    const noun = event.body.match(/^(?:あの|例の|この前の)([一-龠ァ-ヶー]{2,16})(?:は|が|を|、)/)?.[1];
+    if (!noun || !/(?:大切|大事|宝物|欠かせない|特別|かけがえ)/.test(event.body) ||
+        /(?:じゃな|ではな|なくな|なくて|手放|捨て|別の|他の)/.test(event.body)) return false;
+    const rows = this.rows(
+      `SELECT t.id,t.user,t.at FROM modelTurns t JOIN ordinaryTurns o ON o.turn=t.id
+       WHERE t.project=? AND t.mode='phone-0-auto-api' AND t.archived=0 AND t.at>?
+       AND instr(t.user,?)>0 ORDER BY t.at DESC LIMIT 2`,
+      project, this.now() - 30 * dayMs, noun,
+    );
+    if (rows.length !== 1) return false;
+    const t = rows[0];
+    const previous = personalEvent(t.user);
+    if (!previous || !new RegExp('(?:^|で|の|に|、)' + noun + '(?:を|が|は)').test(previous.body)) return false;
+    this.rememberEntry(project, t.id, previous, t.at);
+    this.run("UPDATE turns SET mode='phone-0-once-api' WHERE id=?", t.id);
+    this.run('DELETE FROM ordinaryTurns WHERE turn=?', t.id);
+    return true;
+  }
+  rememberEntry(project: string, turn: number, e: Entry, at = this.now()) {
     this.run(
       'INSERT INTO diary(project,turn,at,day,body,search,stage,topic) VALUES(?,?,?,?,?,?,?,?)',
       project,
       turn,
-      this.now(),
-      this.day(),
+      at,
+      localTime(at, this.profile().zone).day,
       e.body,
       normalize(e.body),
       e.stage,
