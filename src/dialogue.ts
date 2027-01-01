@@ -1,7 +1,7 @@
 // The provider writes a single reply. Core alone selects context, memory writes and actions.
 import { conversationContext, contextGuide } from './conversation-context.ts';
 import type { Navi, Provider } from './core.ts';
-import { check, InputError, type Profile } from './domain.ts';
+import { check, InputError, normalize, type Profile } from './domain.ts';
 import { safeExcerpt, voiceGuide } from './ideas.ts';
 import { axes } from './learning.ts';
 import { sortTogether, approaches } from './companion.ts';
@@ -82,6 +82,18 @@ export function phoneFollowUp(n: Navi, project: string, user: string, ref: Phone
   if (fact.name.endsWith(noun) || (noun === '容量' && /^\d+(?:\.\d+)?\s*[kmgt]i?b$/i.test(fact.value))) return fact;
 }
 
+// Only reconsider weak existing matches, by name alone. Do not broaden local search
+// or send multiple candidates when different labels collapse to the same phrase.
+export function phoneLabel(user: string, matches: { name: string; value: string; score: number }[]) {
+  const fold = (s: string) => normalize(s.replace(/([一-龠ァ-ヶ])の(?=[一-龠ァ-ヶ])/g, '$1'));
+  const question = fold(user);
+  const labels = matches.filter(m => {
+    const label = fold(m.name);
+    return label.length >= 4 && question.includes(label);
+  });
+  if (labels.length === 1) return { ...labels[0], score: 20 };
+}
+
 type Signal = {
   user: string;
   stage?: string;
@@ -90,6 +102,7 @@ type Signal = {
   lookup: boolean;
   direct: boolean;
   previous?: string;
+  phone?: boolean;
 };
 export function choose(s: Signal): Plan | undefined {
   const { user, stage } = s;
@@ -103,6 +116,7 @@ export function choose(s: Signal): Plan | undefined {
   )
     return;
   const ask =
+    (s.phone && s.lookup && /ようか[なね]?([?？。]|$)|(?:題名|名前|タイトル)を?つけて|選んで|おすすめは|どんな.+[?？]/.test(user)) ||
     /足りる|足ります|いける|大丈夫|使える|支障|どっち|どうかな|相談|どう(?:思|すれ|したら|しよう|考え|すべき)|アドバイス|比較|教えて|一緒に考え|なぜ|理由|提案して|整理して|掘り下げ|考えて|アイデアを出|解説/.test(
       user,
     );
@@ -248,7 +262,7 @@ export async function compose(
     '今回の役割は「' + tone + '」。' + approach,
     ...(recent ? [
       '装飾なしの話し言葉で。呼びかけは必要なときだけ。着眼点や言葉選びに人柄を出す。',
-      ...(history.length ? ['短い返事は直前の話の続き。言い換えには別の表現を、理由にはその案を選んだ訳を返す。'] : []),
+      ...(history.length ? ['短い返事は直前の話の続き。直前と同じ質問を繰り返さず、聞き返されたら自分の答えを返す。言い換えには別の表現を、理由にはその案を選んだ訳を返す。'] : []),
       ...(memories.length && tone === '気持ちを受け止める'
         ? ['共有された記憶は、今の話に結びつく細部を一つだけ自然に織り込んでよい。']
         : []),

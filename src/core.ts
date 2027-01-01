@@ -12,7 +12,10 @@ import {
 } from './echoes.ts';
 import { outlook, wishView, wishReply, setWish, withdrawStale, considerWishes } from './wishes.ts';
 import { continuity, innerReply, milestone, greetingThought } from './continuity.ts';
-import { choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock, DialogueError, phoneHistory, phoneFollowUp, type PhoneReference } from './dialogue.ts';
+import {
+  choose, compose, dialogueUsage, dialogueDefaults, dialogueBlock, DialogueError,
+  phoneHistory, phoneFollowUp, phoneLabel, type PhoneReference,
+} from './dialogue.ts';
 import { mindView } from './agenda.ts';
 import { boundaries, defaults as defaultLimits } from './deliberation.ts';
 import { observeExperiment } from './inquiry.ts';
@@ -770,9 +773,8 @@ export class Navi extends Workshop {
         .filter((g) => g.state !== 'active')
         .map((g) => g.id),
     );
-    const hits = this.search(project, user)
-      .filter((m) => !inactive.has(m.id))
-      .slice(0, 5);
+    const matches = this.search(project, user).filter(m => !inactive.has(m.id));
+    const hits = matches.slice(0, 5);
     if (learning) {
       const report = this.tx(() => reviewAnswer(this, project, user) ?? reportedResult(this, project, user));
       if (report) return this.record(project, user, report, 'local');
@@ -878,6 +880,7 @@ export class Navi extends Workshop {
       const recent = phoneProvider ? (learning ? phoneHistory(this, project, scope) : []) : undefined;
       const plan = choose({
         previous: recent?.at(-1)?.answer,
+        phone: !!phoneProvider,
         user,
         stage: entry?.stage,
         idea: !!idea,
@@ -903,10 +906,12 @@ export class Navi extends Workshop {
             : undefined;
         const before = version();
         const ref = auto.reference;
-        const recalled = phoneProvider && learning && shareDiary && ref && ref.turn === before.latest &&
-          !entry && !related.length && !hits.some(h => h.score >= 20) && !inactive.has(ref.id)
-          ? phoneFollowUp(this, project, user, ref)
-          : undefined;
+        let recalled;
+        if (phoneProvider && learning && shareDiary && !entry && !related.length && !hits.some(h => h.score >= 20)) {
+          recalled = phoneLabel(user, matches);
+          if (!recalled && ref && ref.turn === before.latest && !inactive.has(ref.id))
+            recalled = phoneFollowUp(this, project, user, ref);
+        }
         check(!this.composing.has(project), '同じ案件で返答を作成中です。');
         this.composing.add(project);
         let result;

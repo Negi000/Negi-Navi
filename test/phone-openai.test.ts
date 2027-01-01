@@ -165,3 +165,34 @@ test('brief questions and replies continue eligible phone turns only', async t =
   await say('了解');
   assert.equal(requests.length, 3);
 });
+
+test('a long question can refer to a saved label with a different の, only when sharing', async t => {
+  const { n, say, requests, advance } = setup(t);
+  await n.chat(project, '覚えて：散歩コース＝桜橋の川沿い');
+  await n.chat(project, '覚えて：うちの猫の名前＝こむぎ');
+  await n.chat('別', '覚えて：散歩のコース＝西門公園');
+  advance(14 * 1440);
+  const question = '今度の週末、僕のいつもの散歩のコースってどこだったっけ？';
+  await say(question, false);
+  assert.deepEqual(JSON.parse(requests[0].input).memories, []);
+  await say(question, true);
+  assert.deepEqual(JSON.parse(requests[1].input).memories, [['散歩コース', '桜橋の川沿い']]);
+  await say('うちの猫、名前は何だったっけ？ 名前を入れて短いおやすみの挨拶を考えて。', true);
+  assert.deepEqual(JSON.parse(requests[2].input).memories, [['うちの猫の名前', 'こむぎ']]);
+  await say('いつもの散歩コースを歩くなら、どんな音がすると思う？', true);
+  assert.match(requests[3].instructions, /相談/);
+  await say('散歩コースはどこだった？', false);
+  assert.equal(requests.length, 4);
+});
+
+test('weak label matching never chooses between similar names or matches values alone', async t => {
+  const { n, say, requests } = setup(t);
+  await n.chat(project, '覚えて：休日の散歩コース＝港');
+  await n.chat(project, '覚えて：休日散歩のコース＝山');
+  await n.chat(project, '覚えて：旅行の候補＝早朝散歩コース');
+  for (const text of ['休日散歩コース', '早朝散歩のコース']) {
+    await say('今度の連休に出かけたいけど、僕が前に話した' + text + 'ってどこだったか教えて。', true);
+    assert.deepEqual(JSON.parse(requests.at(-1).input).memories, []);
+  }
+  assert.equal(requests.length, 2);
+});
