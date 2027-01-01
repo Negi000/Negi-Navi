@@ -51,7 +51,7 @@ export function topicName(s: string) {
 function topicOf(s: string) {
   return normalize(topicName(s));
 }
-export function detect(text: string): Entry | undefined {
+function diaryEligible(text: string) {
   if (
     privateTurn(text) ||
     text.length > 500 ||
@@ -72,6 +72,22 @@ export function detect(text: string): Entry | undefined {
     )
   )
     return;
+  return true;
+}
+
+// Only the current utterance can become a dated event. The provider cannot supply its text or topic.
+export function personalEvent(text: string): Entry | undefined {
+  if (text.length > 120 || !diaryEligible(text)) return;
+  const body = text.replace(/[。！!]+$/, '');
+  if (/[。！!\n]|誰か|知り合い|先生|子供|子ども|両親|父|母|兄|姉|弟|妹|後輩|彼|さん|くん|ちゃん|他人|という話|聞いた|みたい|そうだ|夢の中|架空|だったら|なくて|なかった|明日|作り話|日誌|残さないで|記憶|記録|判定|分類|保存|observation|milestone|meaningful/i.test(body)) return;
+  if (!/(?:た|だ)(?:よ|ね|んだ|んだよ|んです)?$/.test(body)) return;
+  const topic = topicOf(body);
+  if (topic.length < 3) return;
+  return { body, topic, stage: 'moment' };
+}
+
+export function detect(text: string): Entry | undefined {
+  if (!diaryEligible(text)) return;
   // A standalone reaction loses its subject. Retain just the adjacent event and
   // reaction, verbatim, when the speaker clearly describes a personal experience.
   const personal = !/(?:が|誰か|知り合い|子ども|子供|家族|父|母|兄|姉|弟|妹|さん|くん|ちゃん|他の人|彼|聞いた|という話|みたい|そうだ|ごっこ|夢の中|架空|だったら)/.test(text);

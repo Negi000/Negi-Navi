@@ -66,7 +66,7 @@ import {
 type Prompt = {
   instructions: string;
   input: string;
-  review?: boolean;
+  review?: boolean | 'moment';
   signal?: AbortSignal;
   cap?: number;
   usage?: (input: number, output: number) => void;
@@ -86,7 +86,12 @@ export function responses(apiKey: string, model: string, effort?: 'low' | 'mediu
               strict: true,
               schema: {
                 type: 'object',
-                properties: { answer: { type: 'string' }, observation: { type: 'string' } },
+                properties: {
+                  answer: { type: 'string' },
+                  observation: review === 'moment'
+                    ? { type: 'string', enum: ['milestone', 'meaningful', 'ordinary', 'uncertain'] }
+                    : { type: 'string' },
+                },
                 required: ['answer', 'observation'],
                 additionalProperties: false,
               },
@@ -958,7 +963,8 @@ export class Navi extends Workshop {
               answer,
               isolated && auto.phoneAuth ? 'phone-0-once-' + mode : context ? 'extended-' + scope : scope,
             );
-            if (entry) this.rememberEntry(project, turn.id, entry);
+            const event = entry ?? result.moment;
+            if (event) this.rememberEntry(project, turn.id, event);
             if (idea) this.capture(project, 'Navi', '本人', idea, turn.id);
             if (hint && result.hinted) markEcho(this, project, turn.id, hint.id, hint.at, false);
             if (isolated && !auto.phoneAuth) this.run('UPDATE turns SET archived=1 WHERE id=?', turn.id);

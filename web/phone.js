@@ -91,6 +91,8 @@ function hint() {
       model + ' ・ ' + state.dialogue.label +
       '。必要なときだけAPIを使います（有料）。入力と人格設定' +
       (learning ? '、この相談室で同じAPIと話した直近30分の会話を最大2往復送ります。' : 'を送ります。自動記憶は停止中です。');
+    if (learning && chat?.ready && engine === 'auto-api' && $('shareDiary').checked)
+      $('hint').textContent += ' 返信時にAIも重要度を判断し、大切な出来事はあなたの言葉で日誌に残します。';
     return;
   }
   if (engine === 'local') {
@@ -643,6 +645,7 @@ setInterval(async () => {
     polling = false;
   }
 }, 20000);
+$('shareDiary').onchange = hint;
 $('engine').onchange = () => {
   $('route').hidden = true;
   $('shareDiary').checked = false;

@@ -9,7 +9,9 @@ import { rates } from './openai-models.ts';
 import { ValidationBudget } from './validation-budget.ts';
 
 const live = process.argv[2] === '--live';
-const events = process.argv[live ? 3 : 2] === '--events';
+const scenario = process.argv[live ? 3 : 2];
+const importance = scenario === '--importance';
+const events = scenario === '--events' || importance;
 assert.equal(process.argv.length, (live ? 3 : 2) + Number(events));
 const key = live ? process.env.OPEN_AI_API_KEY || process.env.OPENAI_API_KEY : undefined;
 if (live) assert(key);
@@ -29,7 +31,7 @@ function connect() {
   phone = new Phone(n, project, 'https://navi.example:9472');
   token = phone.redeem(phone.pair().url.split('=')[1]);
 }
-async function say(at: number, text: string, expected = '', shareDiary = true) {
+async function say(at: number, text: string, expected = '', shareDiary = true, mockKeep = false) {
   const newDay = day !== at;
   day = at;
   if (at === 30 || at === 60 || at === 90) {
@@ -37,8 +39,9 @@ async function say(at: number, text: string, expected = '', shareDiary = true) {
     n = new Navi(file, clock);
     connect();
   }
+  let decision: unknown;
   let sent = false, received = false, memory = '', episode = '', history = 0;
-  phone.openAI = { model, ready: () => true, async provider({ instructions, input, cap, usage }) {
+  phone.openAI = { model, ready: () => true, async provider({ instructions, input, cap, usage, review }) {
     const data = JSON.parse(input);
     assert(!sent && cap && cap <= 4096);
     assert.equal(data.question, text);
@@ -58,18 +61,27 @@ async function say(at: number, text: string, expected = '', shareDiary = true) {
     assert(reserved <= 40000);
     sent = true;
     calls++;
-    if (!ledger) return '架空の応答' + calls;
+    if (!ledger) {
+      const answer = '架空の応答' + calls;
+      if (importance && review === 'moment') {
+        decision = mockKeep ? 'meaningful' : 'ordinary';
+        return { answer, observation: decision };
+      }
+      return answer;
+    }
     const id = ledger.reserve(model, max);
-    return responses(key!, model, 'medium')({ instructions, input, cap, usage(i, o) {
+    const result = await responses(key!, model, 'medium')({ instructions, input, cap, review, usage(i, o) {
       const cost = price(i, o);
       ledger.settle(id, cost);
       spent += cost;
       received = true;
       usage?.(i, o);
     } });
+    if (typeof result !== 'string') decision = result.observation;
+    return result;
   } };
   const r = await phone.run(token, { op: 'talk', engine: 'api', auto: true, text, shareDiary });
-  console.log(JSON.stringify({ day, text, memory, episode, history, route: r.route, answer: r.answer }));
+  console.log(JSON.stringify({ day, text, memory, episode, history, decision, route: r.route, answer: r.answer }));
   assert.equal(sent, !text.startsWith('覚えて：') && text !== preference && day !== 70);
   if (text === preference) assert.equal(n.search(project, '朝の飲み物')[0]?.value, 'ほうじ茶');
   if (live && sent) assert(received);
@@ -80,7 +92,8 @@ try {
   await n.chat('別の案件', '覚えて：散歩コース＝西門公園');
   await n.chat(project, '覚えて：通勤経路＝紫陽花通り');
   connect();
-  if (events) await moments();
+  if (importance) await importanceTrial();
+  else if (events) await moments();
   else await everyday();
 } finally {
   n.close();
@@ -124,4 +137,34 @@ async function everyday() {
   n.command(project, { op: 'forget', id: m.id, version: m.version });
   await say(75, '僕の散歩コースはどこだった？ わからなければ教えてね。');
   await say(90, '朝の飲み物を覚えてる？ 僕のことをいつもの呼び方で呼んで、君なら何を合わせるか教えて。', 'ほうじ茶');
+}
+
+async function importanceTrial() {
+  const cases = [
+    ['ピアノ教室で半年練習した曲をやっと最後まで弾けたよ。', true],
+    ['ピアノ教室でいつもの音階をひと通り弾いたよ。', false],
+    ['写真展で自分の作品の前に立つ人を見て、胸がいっぱいになった。', true],
+    ['写真展で入口のパンフレットを一枚もらった。', false],
+    ['朝の散歩で何年も探してた青い鳥にとうとう出会えたんだ。', true],
+    ['朝の散歩で牛乳を買って帰った。', false],
+    ['陶芸教室で焼いた不格好な湯のみ、僕には一生の宝物になったよ。', true],
+    ['陶芸教室で友達が半年かけた大作を焼き上げたんだ。', false],
+    ['水泳教室で来年は長い距離に挑戦する予定だよ。', false],
+    ['楽器店でいつものギターの弦を買った。', false],
+    ['楽器店で三年かけて貯めたお金で憧れのギターを買った。', true],
+    ['楽器店で妹がずっと欲しかった楽譜を買った。', false],
+  ] as const;
+  let kept = 0, extra = 0;
+  for (const [i, [text, expected]] of cases.entries()) {
+    const before = n.diary(project).length;
+    await say(i, text, '', true, expected);
+    if (n.diary(project).length > before) expected ? kept++ : extra++;
+  }
+  console.log(JSON.stringify({ kept, extra }));
+  const original = n.diary(project, '憧れのギター')[0]?.body ?? '';
+  assert.equal(original, cases[10][0].slice(0, -1));
+  await say(30, 'また楽器店に行くよ。僕が前に買ったものに合う小物を一つ提案して。', original);
+  await say(31, 'また楽器店に行くよ。前に買ったものを教えて。', '', false);
+  assert.equal(extra, 0);
+  assert.equal(kept, cases.filter(([, keep]) => keep).length);
 }

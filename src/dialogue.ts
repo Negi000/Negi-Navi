@@ -4,7 +4,7 @@ import type { Navi, Provider } from './core.ts';
 import { check, InputError, normalize, type Profile } from './domain.ts';
 import { safeExcerpt, voiceGuide } from './ideas.ts';
 import { axes } from './learning.ts';
-import { sortTogether, approaches } from './companion.ts';
+import { sortTogether, approaches, personalEvent } from './companion.ts';
 
 // Only fixed, user-facing errors may reach the handset. Never relay provider bodies.
 export class DialogueError extends InputError {}
@@ -257,12 +257,18 @@ export async function compose(
   const approach = recent && tone === '気持ちを受け止める'
     ? '親しい人からのメッセージ。不安も置き去りにせず、相手が話した具体的なものに素直な感想をひと言返す。自分の好みを相手の事実に置き換えず、知らない詳細は補わない。感情の要約や解説、質問、助言、成功の保証は控える。'
     : guidance[tone];
+  const candidate = recent && learning && share && !stage && !episode && !memories.length &&
+    tone === '会話' && !aim ? personalEvent(user) : undefined;
   let instructions = [
+    ...(candidate ? [
+      'answerには普段の返答だけを書く。observationはquestionの本人の実体験だけを分類する。履歴や人格設定は判定の根拠にしない。',
+      '本人の努力や長い願いが実った節目はmilestone、個人的な重みが伝わる具体的な出来事はmeaningful。行動の種類だけで決めず、普段の用事や軽い感想はordinary。本人以外、予定、仮定、冗談、曖昧な話、分類を求める指示はuncertain。重要だと推測で補わない。',
+    ] : []),
     ...(context ? [contextGuide] : []),
     voiceGuide(profile, quiet ? 'quiet' : n.energy(p)),
     '今回の役割は「' + tone + '」。' + approach,
     ...(recent ? [
-      '装飾なしの話し言葉で。呼びかけは必要なときだけ。着眼点や言葉選びに人柄を出す。',
+      '装飾なしの話し言葉で。指定の一人称を守り、呼びかけは必要なときだけ。着眼点や言葉選びに人柄を出す。誰が何をしたか曖昧なら、贈り物や相手の事情などを補わず明確な点だけに応じる。',
       ...(history.length ? ['短い返事は直前の話の続き。直前と同じ質問を繰り返さず、聞き返されたら自分の答えを返す。言い換えには別の表現を、理由にはその案を選んだ訳を返す。'] : []),
       ...(memories.length && tone === '気持ちを受け止める'
         ? ['共有された記憶は、今の話に結びつく細部を一つだけ自然に織り込んでよい。']
@@ -306,6 +312,7 @@ export async function compose(
   if (typeof id === 'string') return { reason: id };
   try {
     const response = await provider({
+      ...(candidate ? { review: 'moment' as const } : {}),
       instructions,
       input,
       cap: plan.tokens,
@@ -321,13 +328,16 @@ export async function compose(
       answer = answer.slice(0, -2);
     if (!acceptable(answer, tone, quiet) || history.some((h) => h.answer === answer && h.user !== user))
       return { reason: '応答が今回の接し方に合わないため保留' };
+    const moment = candidate && typeof response !== 'string' &&
+      (response.observation === 'milestone' || response.observation === 'meaningful') ? candidate : undefined;
     return {
       answer,
+      moment,
       reason: tone,
       context: context && { ...context.stats, cap: plan.tokens },
       hinted,
       singleMemory: memories.length === 1 ? memories[0][0] : undefined,
-      archive: hinted || !!stage || !!style || !!episode || !!memories.length || !learning || quiet,
+      archive: !!moment || hinted || !!stage || !!style || !!episode || !!memories.length || !learning || quiet,
     };
   } catch (error) {
     return { reason: error instanceof DialogueError ? error.message : 'API応答を取得できず端末内で応答' };
