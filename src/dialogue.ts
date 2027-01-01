@@ -239,15 +239,18 @@ export async function compose(
       episode: episode && { body: episode.body, day: episode.day, stage: episode.stage },
       preference: style ? approaches[style] : undefined,
     });
+  const approach = recent && tone === '気持ちを受け止める'
+    ? '親しい人からのメッセージ。不安も置き去りにせず、相手が話した具体的なものに素直な感想をひと言返す。自分の好みを相手の事実に置き換えず、知らない詳細は補わない。感情の要約や解説、質問、助言、成功の保証は控える。'
+    : guidance[tone];
   let instructions = [
     ...(context ? [contextGuide] : []),
     voiceGuide(profile, quiet ? 'quiet' : n.energy(p)),
-    '今回の役割は「' + tone + '」。' + guidance[tone],
+    '今回の役割は「' + tone + '」。' + approach,
     ...(recent ? [
       '装飾なしの話し言葉で。呼びかけは必要なときだけ。着眼点や言葉選びに人柄を出す。',
       ...(history.length ? ['短い返事は直前の話の続き。言い換えには別の表現を、理由にはその案を選んだ訳を返す。'] : []),
-      ...(['話を聞く', '気持ちを受け止める'].includes(tone)
-        ? ['名前を繰り返さず、大切にしていることに短く応じる。感情の要約や評価、悪い想像の付け足しは避ける。']
+      ...(memories.length && tone === '気持ちを受け止める'
+        ? ['共有された記憶は、今の話に結びつく細部を一つだけ自然に織り込んでよい。']
         : []),
     ] : []),
     quiet ? '感嘆符は使わず穏やかに。' : '',

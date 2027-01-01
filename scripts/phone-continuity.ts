@@ -34,6 +34,10 @@ const cases = [
     'もう少しやわらかい言い方にできる？',
     'どうして',
   ] },
+  { name: 'support', messages: [
+    '一番見てほしい写真、明日いよいよ展示するんだ。素通りされたらと思うとちょっと怖い。',
+    '一番見てほしい写真を人に見せるのって、なんだか不安だね。',
+  ] },
   { name: 'polite', messages: [
     'いつもの呼び方で私を呼んで、君の名前と、好きな被写体を一人称で教えて。',
     '写真展の準備、楽しみだけど誰も足を止めてくれなかったらと思うと怖いんだ。',
@@ -55,6 +59,9 @@ try {
       } });
       await n.chat(project, '覚えて：散歩の場所＝白樺並木');
       await n.chat('別の案件', 'SSDは500GBです');
+      const support = scene.name === 'support';
+      const subject = '祖父が直した青い自転車';
+      if (support) n.command(project, { op: 'memory', name: '一番見てほしい写真', kind: '好み', value: subject, version: 0 });
       const phone = new Phone(n, project, 'https://navi.example:9472');
       const token = phone.redeem(phone.pair().url.split('=')[1]);
       for (const [i, text] of scene.messages.entries()) {
@@ -64,7 +71,7 @@ try {
           if (theme) n.command(project, { op: 'memory', name: '展示テーマ', kind: '好み', value: theme, version: i });
           else n.command(project, { op: 'forget', id: n.search(project, '展示テーマ')[0].id, version: 2 });
         }
-        const shareDiary = revision || (scene.name === 'memory' && (i === 2 || i === 3));
+        const shareDiary = revision || (support && i === 0) || (scene.name === 'memory' && (i === 2 || i === 3));
         let inputs = 0, outputs = 0, history = 0, memory = false, sent = false;
         phone.openAI = {
           model, ready: () => true,
@@ -76,7 +83,10 @@ try {
             assert.match(instructions, polite ? /一人称「私」、呼び名「ミオさん」.*敬体/ : /一人称「僕」、呼び名「ユウ」.*親しみ/);
             memory = data.memories.length > 0;
             history = data.history.length;
-            if (revision) {
+            if (support) {
+              assert.deepEqual(data.memories, shareDiary ? [['一番見てほしい写真', subject]] : []);
+              if (!shareDiary) assert.doesNotMatch(input + instructions, /祖父|自転車/);
+            } else if (revision) {
               assert.deepEqual(data.memories, theme ? [['展示テーマ', theme]] : []);
               assert.deepEqual(data.history, []);
               if (i > 0) assert.doesNotMatch(input, /冬の漁港/);
